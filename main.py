@@ -23,6 +23,7 @@ app.add_middleware(
 
 class ReelRequest(BaseModel):
     topic: str
+    voice: str = "female"
 
 
 @app.get("/")
@@ -79,10 +80,10 @@ async def create_reel(request: ReelRequest):
     8. कोई शीर्षक, ब्रैकेट या नंबरिंग मत लिखो।
 
     9. ऐसी स्क्रिप्ट लिखो जिसे सीधे
-       Text to Speech में डालकर बोला जा सके।
+       Text to Speech में बोला जा सके।
 
     10. सिर्फ बोलने योग्य स्क्रिप्ट दो।
-    कोई अतिरिक्त जानकारी मत लिखो।
+        कोई अतिरिक्त जानकारी मत लिखो।
     """
 
     payload = {
@@ -114,9 +115,33 @@ async def create_reel(request: ReelRequest):
 
         script = data["choices"][0]["message"]["content"]
 
+        voices = {
+            "female": "hi-IN-SwaraNeural",
+            "male": "hi-IN-MadhurNeural",
+            "deep_male": "hi-IN-MadhurNeural",
+            "energetic_female": "hi-IN-SwaraNeural"
+        }
+
+        selected_voice = voices.get(
+            request.voice,
+            "hi-IN-SwaraNeural"
+        )
+
+        rate = "+0%"
+        pitch = "+0Hz"
+
+        if request.voice == "deep_male":
+            pitch = "-12Hz"
+
+        elif request.voice == "energetic_female":
+            rate = "+15%"
+            pitch = "+5Hz"
+
         voice = edge_tts.Communicate(
             script,
-            "hi-IN-SwaraNeural"
+            selected_voice,
+            rate=rate,
+            pitch=pitch
         )
 
         audio = b""
@@ -137,7 +162,6 @@ async def create_reel(request: ReelRequest):
         }
 
     except Exception:
-
         return {
             "message": "स्क्रिप्ट या आवाज बनाने में समस्या आई।",
             "status": "error"
