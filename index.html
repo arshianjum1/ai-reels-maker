@@ -1,12 +1,13 @@
-<!DOCTYPE html><html lang="hi">
+<!DOCTYPE html>
+<html lang="hi">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#101020">
-<title>AI Reels Maker</title><style>
-* {
-    box-sizing: border-box;
-}
+<title>AI Reels Maker</title>
+
+<style>
+* { box-sizing: border-box; }
 
 body {
     margin: 0;
@@ -32,9 +33,7 @@ body {
     margin-bottom: 8px;
 }
 
-.header p {
-    color: #aaa;
-}
+.header p { color: #aaa; }
 
 .card {
     background: #1d1d35;
@@ -61,27 +60,29 @@ textarea {
     resize: vertical;
 }
 
-button {
+button, .download {
+    display: block;
     width: 100%;
     padding: 16px;
     margin-top: 15px;
     border: none;
     border-radius: 12px;
-    background: linear-gradient(90deg, #7c3aed, #ec4899);
+    background: linear-gradient(90deg,#7c3aed,#ec4899);
     color: white;
     font-size: 17px;
     font-weight: bold;
+    text-align: center;
+    text-decoration: none;
 }
 
-button:disabled {
-    opacity: 0.6;
-}
+button:disabled { opacity: 0.6; }
 
 .result {
     margin-top: 20px;
     padding: 15px;
     background: #101020;
     border-radius: 12px;
+    white-space: pre-wrap;
     overflow-wrap: anywhere;
     display: none;
 }
@@ -92,38 +93,76 @@ button:disabled {
     margin-top: 15px;
     font-size: 14px;
 }
-</style></head><body><div class="container"><div class="header">
+
+#audioBox {
+    display: none;
+    margin-top: 20px;
+    padding: 15px;
+    background: #101020;
+    border-radius: 12px;
+}
+
+audio {
+    width: 100%;
+    margin-top: 10px;
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+<div class="header">
     <h1>🎬 AI Reels Maker</h1>
-    <p>अपना टॉपिक लिखें और रील बनाने की शुरुआत करें</p>
+    <p>अपना टॉपिक लिखें और AI से रील बनाएं</p>
 </div>
 
 <div class="card">
 
-    <label for="topic">अपनी रील का टॉपिक लिखें</label>
+<label for="topic">अपनी रील का टॉपिक लिखें</label>
 
-    <textarea id="topic" placeholder="उदाहरण: मोबाइल फोन के 5 शानदार फीचर्स"></textarea>
+<textarea id="topic"
+placeholder="उदाहरण: मोबाइल फोन के 5 शानदार फीचर्स">
+</textarea>
 
-    <button id="createBtn" onclick="createReel()">
-        🚀 Create Reel
-    </button>
+<button id="createBtn" onclick="createReel()">
+🚀 Create Reel
+</button>
 
-    <div class="status" id="status">
-        आपका AI Reels Maker तैयार है।
-    </div>
-
-    <div class="result" id="result"></div>
-
+<div class="status" id="status">
+आपका AI Reels Maker तैयार है।
 </div>
 
-</div><script>
+<div class="result" id="result"></div>
 
-const API_URL = "https://ai-reels-maker-fd2h.onrender.com";
+<div id="audioBox">
+    <label>🎙️ AI हिंदी आवाज</label>
+
+    <audio id="voicePlayer" controls></audio>
+
+    <a id="downloadAudio"
+       class="download"
+       download="reel-voice.mp3">
+       ⬇️ Download Audio
+    </a>
+</div>
+
+</div>
+</div>
+
+<script>
+const API_URL =
+"https://ai-reels-maker-fd2h.onrender.com";
+
 async function createReel() {
 
     const topic = document.getElementById("topic").value.trim();
     const button = document.getElementById("createBtn");
     const status = document.getElementById("status");
     const result = document.getElementById("result");
+    const audioBox = document.getElementById("audioBox");
+    const player = document.getElementById("voicePlayer");
+    const download = document.getElementById("downloadAudio");
 
     if (!topic) {
         alert("कृपया पहले अपना टॉपिक लिखें।");
@@ -131,20 +170,24 @@ async function createReel() {
     }
 
     button.disabled = true;
-    status.textContent = "कृपया इंतजार करें...";
+    status.textContent = "⏳ स्क्रिप्ट और आवाज बन रही है...";
     result.style.display = "none";
+    audioBox.style.display = "none";
+    player.removeAttribute("src");
+    player.load();
 
     try {
 
-        const response = await fetch(API_URL + "/create-reel", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                topic: topic
-            })
-        });
+        const response = await fetch(
+            API_URL + "/create-reel",
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({topic: topic})
+            }
+        );
 
         const data = await response.json();
 
@@ -152,22 +195,40 @@ async function createReel() {
             throw new Error("Server Error: " + response.status);
         }
 
-        result.style.display = "block";
-        result.textContent = data.message || "टॉपिक प्राप्त हुआ!";
+        if (data.status === "error" || !data.audio) {
+            throw new Error(
+                data.message || "आवाज नहीं बन पाई।"
+            );
+        }
 
-        status.textContent = "✅ सर्वर से सफलतापूर्वक कनेक्शन हो गया।";
+        result.textContent = data.message;
+        result.style.display = "block";
+
+        const audioURL =
+            "data:audio/mpeg;base64," + data.audio;
+
+        player.src = audioURL;
+        download.href = audioURL;
+
+        audioBox.style.display = "block";
+
+        status.textContent =
+            "✅ स्क्रिप्ट और हिंदी आवाज तैयार है!";
 
     } catch (error) {
 
-        status.textContent = "❌ कनेक्शन में समस्या आई।";
-        result.style.display = "block";
+        status.textContent =
+            "❌ स्क्रिप्ट या आवाज बनाने में समस्या आई।";
+
         result.textContent = error.message;
+        result.style.display = "block";
 
     } finally {
 
         button.disabled = false;
-
     }
 }
-</script></body>
+</script>
+
+</body>
 </html>
