@@ -9,7 +9,9 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
+
 app = FastAPI(title="AI Reels Maker")
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -18,16 +20,24 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
 class ReelRequest(BaseModel):
     topic: str
 
+
 @app.get("/")
 def home():
-    return {"message": "AI Reels Maker is running!"}
+    return {
+        "message": "AI Reels Maker is running!"
+    }
+
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    return {
+        "status": "ok"
+    }
+
 
 @app.post("/create-reel")
 async def create_reel(request: ReelRequest):
@@ -35,30 +45,59 @@ async def create_reel(request: ReelRequest):
     api_key = os.getenv("OPENROUTER_API_KEY")
 
     if not api_key:
-        return {"message": "AI API Key सेट नहीं हुई है।"}
+        return {
+            "message": "AI API Key सेट नहीं हुई है।",
+            "status": "error"
+        }
 
     prompt = f"""
     टॉपिक: {request.topic}
 
     इस टॉपिक पर 30 से 60 सेकंड की
-    आकर्षक हिंदी Instagram Reel स्क्रिप्ट बनाओ।
+    प्रोफेशनल हिंदी Instagram Reel की
+    Voice Over Script तैयार करो।
 
-    शुरुआत में दमदार Hook हो।
-    भाषा आसान और मनोरंजक हो।
-    अंत में छोटा Call to Action हो।
-    सिर्फ स्क्रिप्ट लिखो।
+    इन नियमों का पालन करो:
+
+    1. सिर्फ वह टेक्स्ट लिखो जिसे नैरेटर बोलेगा।
+
+    2. शुरुआत में दमदार Hook होना चाहिए।
+
+    3. भाषा आसान, स्वाभाविक और मनोरंजक हो।
+
+    4. सिर्फ मुख्य और जरूरी बातें बताओ।
+
+    5. अंत में छोटा Call to Action हो।
+
+    6. Scene 1, Scene 2, Hook, Intro,
+       Outro जैसे शब्द मत लिखो।
+
+    7. फोटो दिखाएँ, वीडियो दिखाएँ,
+       कैमरा घुमाएँ, स्क्रीन पर लिखें,
+       बैकग्राउंड म्यूजिक जैसे निर्देश मत लिखो।
+
+    8. कोई शीर्षक, ब्रैकेट या नंबरिंग मत लिखो।
+
+    9. ऐसी स्क्रिप्ट लिखो जिसे सीधे
+       Text to Speech में डालकर बोला जा सके।
+
+    10. सिर्फ बोलने योग्य स्क्रिप्ट दो।
+    कोई अतिरिक्त जानकारी मत लिखो।
     """
 
     payload = {
         "model": "openrouter/free",
         "messages": [
-            {"role": "user", "content": prompt}
+            {
+                "role": "user",
+                "content": prompt
+            }
         ]
     }
 
     req = urllib.request.Request(
         "https://openrouter.ai/api/v1/chat/completions",
-        data=json.dumps(payload).encode(),
+        data=json.dumps(payload).encode("utf-8"),
         headers={
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json"
@@ -66,7 +105,11 @@ async def create_reel(request: ReelRequest):
     )
 
     try:
-        with urllib.request.urlopen(req, timeout=60) as response:
+        with urllib.request.urlopen(
+            req,
+            timeout=60
+        ) as response:
+
             data = json.loads(response.read())
 
         script = data["choices"][0]["message"]["content"]
@@ -79,10 +122,13 @@ async def create_reel(request: ReelRequest):
         audio = b""
 
         async for chunk in voice.stream():
+
             if chunk["type"] == "audio":
                 audio += chunk["data"]
 
-        audio_base64 = base64.b64encode(audio).decode()
+        audio_base64 = base64.b64encode(
+            audio
+        ).decode("utf-8")
 
         return {
             "message": script,
@@ -91,6 +137,7 @@ async def create_reel(request: ReelRequest):
         }
 
     except Exception:
+
         return {
             "message": "स्क्रिप्ट या आवाज बनाने में समस्या आई।",
             "status": "error"
