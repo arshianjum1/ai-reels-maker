@@ -1,9 +1,13 @@
 import os
 import json
 import base64
+import asyncio
+import subprocess
+import tempfile
 import urllib.request
 
 import edge_tts
+import imageio_ffmpeg
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,7 +15,6 @@ from pydantic import BaseModel
 
 
 app = FastAPI(title="AI Reels Maker")
-
 
 app.add_middleware(
     CORSMiddleware,
@@ -28,16 +31,12 @@ class ReelRequest(BaseModel):
 
 @app.get("/")
 def home():
-    return {
-        "message": "AI Reels Maker is running!"
-    }
+    return {"message": "AI Reels Maker is running!"}
 
 
 @app.get("/health")
 def health():
-    return {
-        "status": "ok"
-    }
+    return {"status": "ok"}
 
 
 @app.post("/create-reel")
@@ -58,41 +57,21 @@ async def create_reel(request: ReelRequest):
     प्रोफेशनल हिंदी Instagram Reel की
     Voice Over Script तैयार करो।
 
-    इन नियमों का पालन करो:
-
-    1. सिर्फ वह टेक्स्ट लिखो जिसे नैरेटर बोलेगा।
-
-    2. शुरुआत में दमदार Hook होना चाहिए।
-
-    3. भाषा आसान, स्वाभाविक और मनोरंजक हो।
-
-    4. सिर्फ मुख्य और जरूरी बातें बताओ।
-
-    5. अंत में छोटा Call to Action हो।
-
-    6. Scene 1, Scene 2, Hook, Intro,
-       Outro जैसे शब्द मत लिखो।
-
-    7. फोटो दिखाएँ, वीडियो दिखाएँ,
-       कैमरा घुमाएँ, स्क्रीन पर लिखें,
-       बैकग्राउंड म्यूजिक जैसे निर्देश मत लिखो।
-
-    8. कोई शीर्षक, ब्रैकेट या नंबरिंग मत लिखो।
-
-    9. ऐसी स्क्रिप्ट लिखो जिसे सीधे
-       Text to Speech में बोला जा सके।
-
-    10. सिर्फ बोलने योग्य स्क्रिप्ट दो।
-        कोई अतिरिक्त जानकारी मत लिखो।
+    सिर्फ वह टेक्स्ट लिखो जिसे नैरेटर बोलेगा।
+    शुरुआत में दमदार Hook हो।
+    भाषा आसान और मनोरंजक हो।
+    सिर्फ मुख्य और जरूरी बातें बताओ।
+    अंत में छोटा Call to Action हो।
+    Scene, Hook, Intro, Outro जैसे शब्द
+    और फोटो या वीडियो दिखाने के निर्देश मत लिखो।
+    कोई शीर्षक, ब्रैकेट या नंबरिंग मत लिखो।
+    सिर्फ बोलने योग्य स्क्रिप्ट दो।
     """
 
     payload = {
         "model": "openrouter/free",
         "messages": [
-            {
-                "role": "user",
-                "content": prompt
-            }
+            {"role": "user", "content": prompt}
         ]
     }
 
@@ -106,12 +85,13 @@ async def create_reel(request: ReelRequest):
     )
 
     try:
-        with urllib.request.urlopen(
-            req,
-            timeout=60
-        ) as response:
+        def generate_script():
+            with urllib.request.urlopen(
+                req, timeout=60
+            ) as response:
+                return json.loads(response.read())
 
-            data = json.loads(response.read())
+        data = await asyncio.to_thread(generate_script)
 
         script = data["choices"][0]["message"]["content"]
 
@@ -147,22 +127,59 @@ async def create_reel(request: ReelRequest):
         audio = b""
 
         async for chunk in voice.stream():
-
             if chunk["type"] == "audio":
                 audio += chunk["data"]
 
-        audio_base64 = base64.b64encode(
-            audio
-        ).decode("utf-8")
+        with tempfile.TemporaryDirectory() as folder:
+
+            audio_path = os.path.join(folder, "voice.mp3")
+            video_path = os.path.join(folder, "reel.mp4")
+
+            with open(audio_path, "wb") as file:
+                file.write(audio)
+
+            ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+
+            command = [
+                ffmpeg,
+                "-y",
+                "-f", "lavfi",
+                "-i",
+                "color=c=0x101020:s=1080x1920:r=24",
+                "-i", audio_path,
+                "-map", "0:v",
+                "-map", "1:a",
+                "-c:v", "libx264",
+                "-preset", "ultrafast",
+                "-crf", "28",
+                "-pix_fmt", "yuv420p",
+                "-c:a", "aac",
+                "-b:a", "128k",
+                "-shortest",
+                "-movflags", "+faststart",
+                video_path
+            ]
+
+            await asyncio.to_thread(
+                subprocess.run,
+                command,
+                check=True,
+                capture_output=True,
+                timeout=120
+            )
+
+            with open(video_path, "rb") as file:
+                video = file.read()
 
         return {
             "message": script,
-            "audio": audio_base64,
+            "audio": base64.b64encode(audio).decode(),
+            "video": base64.b64encode(video).decode(),
             "status": "success"
         }
 
     except Exception:
         return {
-            "message": "स्क्रिप्ट या आवाज बनाने में समस्या आई।",
+            "message": "स्क्रिप्ट, आवाज या वीडियो बनाने में समस्या आई।",
             "status": "error"
         }
