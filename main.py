@@ -1,6 +1,9 @@
 import os
 import json
+import base64
 import urllib.request
+
+import edge_tts
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -27,14 +30,12 @@ def health():
     return {"status": "ok"}
 
 @app.post("/create-reel")
-def create_reel(request: ReelRequest):
+async def create_reel(request: ReelRequest):
 
     api_key = os.getenv("OPENROUTER_API_KEY")
 
     if not api_key:
-        return {
-            "message": "AI API Key अभी सेट नहीं हुई है।"
-        }
+        return {"message": "AI API Key सेट नहीं हुई है।"}
 
     prompt = f"""
     टॉपिक: {request.topic}
@@ -51,10 +52,7 @@ def create_reel(request: ReelRequest):
     payload = {
         "model": "openrouter/free",
         "messages": [
-            {
-                "role": "user",
-                "content": prompt
-            }
+            {"role": "user", "content": prompt}
         ]
     }
 
@@ -73,13 +71,27 @@ def create_reel(request: ReelRequest):
 
         script = data["choices"][0]["message"]["content"]
 
+        voice = edge_tts.Communicate(
+            script,
+            "hi-IN-SwaraNeural"
+        )
+
+        audio = b""
+
+        async for chunk in voice.stream():
+            if chunk["type"] == "audio":
+                audio += chunk["data"]
+
+        audio_base64 = base64.b64encode(audio).decode()
+
         return {
             "message": script,
+            "audio": audio_base64,
             "status": "success"
         }
 
     except Exception:
         return {
-            "message": "AI स्क्रिप्ट बनाने में समस्या आई।",
+            "message": "स्क्रिप्ट या आवाज बनाने में समस्या आई।",
             "status": "error"
         }
