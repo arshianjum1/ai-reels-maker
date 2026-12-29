@@ -1,21 +1,14 @@
 <!DOCTYPE html>
 <html lang="hi">
-
 <head>
 <meta charset="UTF-8">
-
 <meta name="viewport"
 content="width=device-width, initial-scale=1.0">
-
-<meta name="theme-color" content="#101020">
 
 <title>AI Reels Maker</title>
 
 <style>
-
-* {
-    box-sizing: border-box;
-}
+* { box-sizing: border-box; }
 
 body {
     margin: 0;
@@ -30,18 +23,9 @@ body {
     margin: auto;
 }
 
-.header {
-    text-align: center;
-    padding: 20px 0;
-}
-
-.header h1 {
+h1 {
     color: #a78bfa;
-    font-size: 29px;
-}
-
-.header p {
-    color: #aaa;
+    text-align: center;
 }
 
 .card {
@@ -52,74 +36,55 @@ body {
 
 label {
     display: block;
-    margin-top: 15px;
-    margin-bottom: 10px;
-    font-weight: bold;
+    margin: 15px 0 10px;
 }
 
 textarea, select {
     width: 100%;
     padding: 15px;
-    border: 1px solid #444;
-    border-radius: 12px;
     background: #101020;
     color: white;
+    border: 1px solid #444;
+    border-radius: 10px;
     font-size: 16px;
-}
-
-textarea {
-    height: 120px;
-    resize: vertical;
 }
 
 button, .download {
     display: block;
     width: 100%;
-    padding: 16px;
-    margin-top: 20px;
-    border: none;
-    border-radius: 12px;
-    background: linear-gradient(90deg,#7c3aed,#ec4899);
+    padding: 15px;
+    margin-top: 15px;
+    background: #7c3aed;
     color: white;
-    font-size: 17px;
-    font-weight: bold;
+    border: none;
+    border-radius: 10px;
     text-align: center;
     text-decoration: none;
+    font-size: 16px;
 }
 
-button:disabled {
-    opacity: 0.6;
-}
+button:disabled { opacity: 0.5; }
 
-.status {
-    text-align: center;
-    margin-top: 15px;
-    color: #aaa;
-}
-
-.result {
-    display: none;
-    margin-top: 20px;
-    padding: 15px;
-    background: #101020;
-    border-radius: 12px;
+#result {
     white-space: pre-wrap;
-    overflow-wrap: anywhere;
-}
-
-#audioBox {
-    display: none;
     margin-top: 20px;
-    padding: 15px;
-    background: #101020;
-    border-radius: 12px;
 }
 
-audio {
+audio, video {
     width: 100%;
-    margin-top: 10px;
+    margin-top: 15px;
 }
 
+video {
+    max-height: 600px;
+}
+
+#output { display: none; }
+
+#status {
+    margin-top: 15px;
+    text-align: center;
+}
 </style>
 </head>
 
@@ -127,69 +92,53 @@ audio {
 
 <div class="container">
 
-<div class="header">
-
 <h1>🎬 AI Reels Maker</h1>
-
-<p>AI से अपनी शानदार रील बनाएं</p>
-
-</div>
 
 <div class="card">
 
-<label>अपनी रील का टॉपिक लिखें</label>
+<label>रील का टॉपिक</label>
 
 <textarea id="topic"
-placeholder="उदाहरण: मोबाइल फोन के 5 शानदार फीचर्स">
-</textarea>
+placeholder="अपना टॉपिक लिखें"></textarea>
 
-<label>🎙️ अपनी पसंद की आवाज चुनें</label>
+<label>🎙️ आवाज चुनें</label>
 
 <select id="voice">
-
-<option value="female">
-👩 सामान्य महिला आवाज
-</option>
-
-<option value="male">
-👨 सामान्य पुरुष आवाज
-</option>
-
-<option value="deep_male">
-🎙️ गहरी पुरुष आवाज
-</option>
-
+<option value="female">महिला आवाज</option>
+<option value="male">पुरुष आवाज</option>
+<option value="deep_male">गहरी पुरुष आवाज</option>
 <option value="energetic_female">
-⚡ उत्साहित महिला आवाज
+उत्साहित महिला आवाज
 </option>
-
 </select>
 
 <button id="createBtn" onclick="createReel()">
-
 🚀 Create Reel
-
 </button>
 
-<div id="status" class="status">
-
+<div id="status">
 आपका AI Reels Maker तैयार है।
-
 </div>
 
-<div id="result" class="result"></div>
+<div id="output">
 
-<div id="audioBox">
+<h3>📝 आपकी स्क्रिप्ट</h3>
 
-<label>🎧 AI Voice Over</label>
+<div id="result"></div>
 
-<audio id="voicePlayer" controls></audio>
+<h3>🎧 आपकी आवाज</h3>
 
-<a id="downloadAudio"
+<audio id="audio" controls></audio>
+
+<h3>🎬 आपका वीडियो</h3>
+
+<video id="video" controls playsinline></video>
+
+<a id="downloadVideo"
 class="download"
-download="reel-voice.mp3">
+download="ai-reel.mp4">
 
-⬇️ Download Audio
+⬇️ Download MP4 Video
 
 </a>
 
@@ -217,39 +166,20 @@ async function createReel() {
     const status =
     document.getElementById("status");
 
-    const result =
-    document.getElementById("result");
-
-    const audioBox =
-    document.getElementById("audioBox");
-
-    const player =
-    document.getElementById("voicePlayer");
-
-    const download =
-    document.getElementById("downloadAudio");
+    const output =
+    document.getElementById("output");
 
     if (!topic) {
-
-        alert("कृपया पहले अपना टॉपिक लिखें।");
-
+        alert("पहले अपना टॉपिक लिखें।");
         return;
     }
 
     button.disabled = true;
 
+    output.style.display = "none";
+
     status.textContent =
-    "⏳ AI स्क्रिप्ट और आवाज बना रहा है...";
-
-    result.style.display = "none";
-
-    audioBox.style.display = "none";
-
-    player.pause();
-
-    player.removeAttribute("src");
-
-    player.load();
+    "⏳ स्क्रिप्ट, आवाज और वीडियो बन रहे हैं...";
 
     try {
 
@@ -257,67 +187,54 @@ async function createReel() {
             API_URL + "/create-reel",
             {
                 method: "POST",
-
                 headers: {
                     "Content-Type": "application/json"
                 },
-
                 body: JSON.stringify({
-
                     topic: topic,
-
                     voice: voice
-
                 })
             }
         );
 
         const data = await response.json();
 
-        if (!response.ok) {
-
+        if (!response.ok || data.status === "error") {
             throw new Error(
-                "Server Error: " + response.status
+                data.message || "Server Error"
             );
         }
 
-        if (data.status === "error" || !data.audio) {
-
-            throw new Error(
-                data.message || "आवाज नहीं बन पाई।"
-            );
+        if (!data.video) {
+            throw new Error("वीडियो प्राप्त नहीं हुआ।");
         }
 
-        result.textContent = data.message;
+        document.getElementById("result")
+        .textContent = data.message;
 
-        result.style.display = "block";
-
-        const audioURL =
+        document.getElementById("audio").src =
         "data:audio/mpeg;base64," + data.audio;
 
-        player.src = audioURL;
+        const videoURL =
+        "data:video/mp4;base64," + data.video;
 
-        download.href = audioURL;
+        document.getElementById("video").src =
+        videoURL;
 
-        audioBox.style.display = "block";
+        document.getElementById("downloadVideo").href =
+        videoURL;
 
-        status.textContent =
-        "✅ आपकी स्क्रिप्ट और आवाज तैयार है!";
-
-    }
-
-    catch(error) {
+        output.style.display = "block";
 
         status.textContent =
-        "❌ कुछ समस्या आई है।";
+        "✅ आपका MP4 वीडियो तैयार है!";
 
-        result.textContent = error.message;
+    } catch (error) {
 
-        result.style.display = "block";
+        status.textContent =
+        "❌ " + error.message;
 
-    }
-
-    finally {
+    } finally {
 
         button.disabled = false;
     }
