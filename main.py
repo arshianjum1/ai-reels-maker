@@ -69,10 +69,10 @@ def generate_image(script, topic, style, output_path):
     No text, no letters, no watermark.
     """
 
-        client = Client(
+    client = Client(
         "black-forest-labs/FLUX.1-schnell",
         hf_token=os.getenv("HF_TOKEN")
-        )
+    )
 
     result = client.predict(
         prompt=image_prompt,
@@ -194,7 +194,6 @@ async def create_reel(request: ReelRequest):
             with open(audio_path, "wb") as file:
                 file.write(audio)
 
-            # Hugging Face से फोटो बनाना
             image_success = False
 
             try:
@@ -216,7 +215,6 @@ async def create_reel(request: ReelRequest):
 
             ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
 
-            # फोटो मिलने पर उसे वीडियो में लगाना
             if image_success:
 
                 video_input = [
