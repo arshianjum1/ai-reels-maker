@@ -1,1 +1,249 @@
+<!DOCTYPE html><html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Reels Maker</title><style>
+* { box-sizing: border-box; }
 
+body {
+    background: #101020;
+    color: white;
+    font-family: Arial, sans-serif;
+    max-width: 600px;
+    margin: auto;
+    padding: 20px;
+}
+
+h1 { text-align: center; }
+
+textarea, select, input, button {
+    width: 100%;
+    padding: 14px;
+    margin-top: 12px;
+    border-radius: 10px;
+    font-size: 16px;
+}
+
+textarea {
+    min-height: 120px;
+}
+
+button {
+    background: #7857ff;
+    color: white;
+    border: none;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+button:disabled { background: gray; }
+
+#reelButton { background: #159b70; }
+
+img, video {
+    width: 100%;
+    margin-top: 15px;
+    border-radius: 10px;
+}
+
+#status {
+    white-space: pre-wrap;
+    margin-top: 15px;
+    line-height: 1.5;
+}
+</style></head><body><h1>AI Reels Maker</h1><p>अपना टॉपिक लिखें</p><input id="topic" type="text"
+placeholder="जैसे: मोबाइल फोन के 5 रहस्य">
+
+<button id="scriptButton" type="button">
+Generate Script
+</button><p>आपकी स्क्रिप्ट यहाँ आएगी। आप इसे एडिट भी कर सकते हैं।</p><textarea id="script"
+placeholder="Generate Script दबाने के बाद स्क्रिप्ट यहाँ आएगी..."></textarea><hr style="margin-top:25px; opacity:0.2;"><p>अब अपनी गैलरी से फोटो चुनें</p><input type="file" id="photo"
+accept="image/jpeg,image/png">
+
+<img id="preview" hidden><select id="voice">
+    <option value="female">महिला आवाज</option>
+    <option value="male">पुरुष आवाज</option>
+</select><button id="reelButton" type="button">
+Generate Reel
+</button><p id="status"></p><video id="video" controls hidden></video>
+
+<a id="download" hidden
+style="display:block; color:#7effc0; margin-top:15px;">
+Download Video
+</a>
+
+<script>
+
+const API = "https://ai-reels-maker-fd2h.onrender.com";
+
+const topic = document.getElementById("topic");
+const script = document.getElementById("script");
+const photo = document.getElementById("photo");
+const preview = document.getElementById("preview");
+
+const scriptButton = document.getElementById("scriptButton");
+const reelButton = document.getElementById("reelButton");
+
+const statusBox = document.getElementById("status");
+const video = document.getElementById("video");
+const download = document.getElementById("download");
+
+let selectedImage = "";
+
+photo.onchange = function() {
+
+    const file = photo.files[0];
+
+    if (!file) {
+        selectedImage = "";
+        preview.hidden = true;
+        return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+        statusBox.innerText = "5 MB से छोटी फोटो चुनें।";
+        photo.value = "";
+        selectedImage = "";
+        preview.hidden = true;
+        return;
+    }
+
+    const reader = new FileReader();
+
+    reader.onload = function() {
+        selectedImage = reader.result;
+        preview.src = selectedImage;
+        preview.hidden = false;
+        statusBox.innerText = "फोटो तैयार है।";
+    };
+
+    reader.onerror = function() {
+        statusBox.innerText = "फोटो पढ़ी नहीं गई। दूसरी फोटो चुनें।";
+    };
+
+    reader.readAsDataURL(file);
+};
+
+
+// केवल स्क्रिप्ट जनरेट करना
+
+scriptButton.onclick = async function() {
+
+    if (!topic.value.trim()) {
+        statusBox.innerText = "पहले टॉपिक लिखें।";
+        return;
+    }
+
+    scriptButton.disabled = true;
+    scriptButton.innerText = "Script Generating...";
+
+    statusBox.innerText = "आपकी स्क्रिप्ट तैयार हो रही है...";
+
+    try {
+
+        const response = await fetch(
+            API + "/generate-script",
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    topic: topic.value.trim()
+                })
+            }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok || data.status !== true) {
+            throw new Error(data.message || "स्क्रिप्ट नहीं बनी।");
+        }
+
+        script.value = data.script || data.message;
+        statusBox.innerText = "स्क्रिप्ट सफलतापूर्वक तैयार हो गई!";
+
+    } catch (error) {
+
+        statusBox.innerText = "Error: " + error.message;
+
+    } finally {
+
+        scriptButton.disabled = false;
+        scriptButton.innerText = "Generate Script";
+    }
+};
+
+
+// स्क्रिप्ट और फोटो से वीडियो बनाना
+
+reelButton.onclick = async function() {
+
+    if (!script.value.trim()) {
+        statusBox.innerText = "पहले स्क्रिप्ट जनरेट करें।";
+        return;
+    }
+
+    if (!selectedImage) {
+        statusBox.innerText = "पहले अपनी फोटो अपलोड करें।";
+        return;
+    }
+
+    reelButton.disabled = true;
+    reelButton.innerText = "Video Generating...";
+
+    video.hidden = true;
+    download.hidden = true;
+
+    statusBox.innerText =
+        "आपकी रील बन रही है। कृपया इंतजार करें...";
+
+    try {
+
+        const response = await fetch(
+            API + "/create-reel",
+            {
+                method: "POST",
+
+                headers: {
+                    "Content-Type": "application/json"
+                },
+
+                body: JSON.stringify({
+                    script: script.value,
+                    voice: document.getElementById("voice").value,
+                    image: selectedImage
+                })
+            }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok || data.status !== true) {
+            throw new Error(data.message || "वीडियो नहीं बना।");
+        }
+
+        const videoUrl = data.video;
+
+        video.src = videoUrl;
+        video.hidden = false;
+
+        download.href = videoUrl;
+        download.download = "my-reel.mp4";
+        download.hidden = false;
+
+        statusBox.innerText = "आपकी रील तैयार है!";
+
+    } catch (error) {
+
+        statusBox.innerText = "Error: " + error.message;
+
+    } finally {
+
+        reelButton.disabled = false;
+        reelButton.innerText = "Generate Reel";
+    }
+};
+
+</script></body>
+</html>
