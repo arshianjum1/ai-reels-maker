@@ -42,6 +42,82 @@ def health():
     return {"status": "ok"}
 
 
+async def generate_voice(script, voice_type):
+
+    male = voice_type in ["male", "deep_male"]
+
+    if male:
+        voices = [
+            "hi-IN-MadhurNeural",
+            "hi-IN-SwaraNeural"
+        ]
+    else:
+        voices = [
+            "hi-IN-SwaraNeural",
+            "hi-IN-MadhurNeural"
+        ]
+
+    rate = "+0%"
+    pitch = "+0Hz"
+
+    if voice_type == "deep_male":
+        pitch = "-12Hz"
+
+    elif voice_type == "energetic_female":
+        rate = "+15%"
+        pitch = "+5Hz"
+
+    last_error = None
+
+    for attempt in range(3):
+
+        selected_voice = voices[attempt % len(voices)]
+
+        try:
+            print(
+                f"Voice attempt {attempt + 1}: "
+                f"{selected_voice}"
+            )
+
+            communicator = edge_tts.Communicate(
+                script,
+                selected_voice,
+                rate=rate,
+                pitch=pitch
+            )
+
+            audio = bytearray()
+
+            async for chunk in communicator.stream():
+
+                if chunk["type"] == "audio":
+                    audio.extend(chunk["data"])
+
+            if not audio:
+                raise Exception("Audio खाली मिला।")
+
+            print("Voice generated successfully")
+
+            return audio
+
+        except Exception as error:
+
+            last_error = error
+
+            print(
+                f"Voice attempt {attempt + 1} failed:",
+                str(error)
+            )
+
+            if attempt < 2:
+                await asyncio.sleep(3)
+
+    raise Exception(
+        f"तीन कोशिशों के बाद भी आवाज नहीं बनी: "
+        f"{last_error}"
+    )
+
+
 @app.post("/create-reel")
 async def create_reel(request: ReelRequest):
 
@@ -62,11 +138,9 @@ async def create_reel(request: ReelRequest):
     try:
         image_data = request.image
 
-        # फोटो का Data URL हटाना
         if "," in image_data:
             image_data = image_data.split(",", 1)[1]
 
-        # Base64 फोटो को असली फाइल में बदलना
         try:
             image_bytes = base64.b64decode(
                 image_data,
@@ -84,7 +158,6 @@ async def create_reel(request: ReelRequest):
                 "status": "error"
             }
 
-        # अधिकतम 5 MB फोटो
         if len(image_bytes) > 5 * 1024 * 1024:
             return {
                 "message": "फोटो 5 MB से छोटी होनी चाहिए।",
@@ -125,10 +198,10 @@ async def create_reel(request: ReelRequest):
             }
         )
 
-        # AI Script बनाना
         def generate_script():
             with urllib.request.urlopen(
-                req, timeout=60
+                req,
+                timeout=60
             ) as response:
                 return json.loads(response.read())
 
@@ -136,43 +209,23 @@ async def create_reel(request: ReelRequest):
 
         script = data["choices"][0]["message"]["content"]
 
-        # AI Voice Options
-        voices = {
-            "female": "hi-IN-SwaraNeural",
-            "male": "hi-IN-MadhurNeural",
-            "deep_male": "hi-IN-MadhurNeural",
-            "energetic_female": "hi-IN-SwaraNeural"
-        }
+        print("Script generated successfully")
 
-        selected_voice = voices.get(
-            request.voice,
-            "hi-IN-SwaraNeural"
-        )
+        try:
+            audio = await generate_voice(
+                script,
+                request.voice
+            )
 
-        rate = "+0%"
-        pitch = "+0Hz"
+        except Exception as error:
 
-        if request.voice == "deep_male":
-            pitch = "-12Hz"
+            print("Voice final error:", str(error))
 
-        elif request.voice == "energetic_female":
-            rate = "+15%"
-            pitch = "+5Hz"
+            return {
+                "message": "AI आवाज बनाने में समस्या आई। कुछ देर बाद दोबारा कोशिश करें।",
+                "status": "error"
+            }
 
-        voice = edge_tts.Communicate(
-            script,
-            selected_voice,
-            rate=rate,
-            pitch=pitch
-        )
-
-        audio = bytearray()
-
-        async for chunk in voice.stream():
-            if chunk["type"] == "audio":
-                audio.extend(chunk["data"])
-
-        # फोटो, आवाज और वीडियो की Temporary Files
         with tempfile.TemporaryDirectory() as folder:
 
             audio_path = os.path.join(folder, "voice.mp3")
@@ -182,13 +235,11 @@ async def create_reel(request: ReelRequest):
             with open(audio_path, "wb") as file:
                 file.write(audio)
 
-            # गैलरी वाली फोटो सेव करना
             with open(image_path, "wb") as file:
                 file.write(image_bytes)
 
             ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
 
-            # फोटो को 9:16 Reel Video में बदलना
             command = [
                 ffmpeg,
                 "-y",
@@ -249,6 +300,6 @@ async def create_reel(request: ReelRequest):
         print("Reel error:", str(error))
 
         return {
-            "message": "स्क्रिप्ट, आवाज या वीडियो बनाने में समस्या आई।",
+            "message": "स्क्रिप्ट या वीडियो बनाने में समस्या आई।",
             "status": "error"
         }
