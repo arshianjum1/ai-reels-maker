@@ -5,10 +5,12 @@ import asyncio
 import subprocess
 import tempfile
 import urllib.request
+import shutil
 
 import edge_tts
 import imageio_ffmpeg
 
+from gradio_client import Client
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -27,6 +29,7 @@ app.add_middleware(
 class ReelRequest(BaseModel):
     topic: str
     voice: str = "female"
+    image_style: str = "auto"
 
 
 @app.get("/")
@@ -37,6 +40,57 @@ def home():
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+def generate_image(script, topic, style, output_path):
+
+    if style == "3d_cartoon":
+        style_prompt = (
+            "high quality 3D cartoon animation, "
+            "expressive characters, colorful, "
+            "cinematic lighting, detailed"
+        )
+    else:
+        style_prompt = (
+            "cinematic, visually engaging, "
+            "detailed, professional illustration, "
+            "appropriate artistic style for the story"
+        )
+
+    image_prompt = f"""
+    Create a vertical 9:16 image for a short video.
+
+    Topic: {topic}
+
+    Story context: {script[:700]}
+
+    Style: {style_prompt}
+
+    No text, no letters, no watermark.
+    """
+
+    client = Client(
+        "black-forest-labs/FLUX.1-schnell"
+    )
+
+    result = client.predict(
+        prompt=image_prompt,
+        seed=0,
+        randomize_seed=True,
+        width=768,
+        height=1024,
+        num_inference_steps=4,
+        api_name="/infer"
+    )
+
+    image_result = result[0]
+
+    if isinstance(image_result, dict):
+        source_path = image_result["path"]
+    else:
+        source_path = image_result
+
+    shutil.copyfile(source_path, output_path)
 
 
 @app.post("/create-reel")
@@ -133,26 +187,67 @@ async def create_reel(request: ReelRequest):
         with tempfile.TemporaryDirectory() as folder:
 
             audio_path = os.path.join(folder, "voice.mp3")
+            image_path = os.path.join(folder, "scene.png")
             video_path = os.path.join(folder, "reel.mp4")
 
             with open(audio_path, "wb") as file:
                 file.write(audio)
 
+            # Hugging Face से फोटो बनाना
+            image_success = False
+
+            try:
+                await asyncio.wait_for(
+                    asyncio.to_thread(
+                        generate_image,
+                        script,
+                        request.topic,
+                        request.image_style,
+                        image_path
+                    ),
+                    timeout=120
+                )
+
+                image_success = True
+
+            except Exception as image_error:
+                print("Image error:", str(image_error))
+
             ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+
+            # फोटो मिलने पर उसे वीडियो में लगाना
+            if image_success:
+
+                video_input = [
+                    "-loop", "1",
+                    "-i", image_path,
+                    "-i", audio_path,
+                    "-vf",
+                    "scale=1080:1920:"
+                    "force_original_aspect_ratio=increase,"
+                    "crop=1080:1920,setsar=1"
+                ]
+
+            else:
+
+                video_input = [
+                    "-f", "lavfi",
+                    "-i",
+                    "color=c=0x101020:s=1080x1920:r=24",
+                    "-i", audio_path
+                ]
 
             command = [
                 ffmpeg,
                 "-y",
-                "-f", "lavfi",
-                "-i",
-                "color=c=0x101020:s=1080x1920:r=24",
-                "-i", audio_path,
+                *video_input,
                 "-map", "0:v",
                 "-map", "1:a",
                 "-c:v", "libx264",
                 "-preset", "ultrafast",
                 "-crf", "28",
                 "-pix_fmt", "yuv420p",
+                "-r", "24",
                 "-c:a", "aac",
                 "-b:a", "128k",
                 "-shortest",
@@ -175,10 +270,14 @@ async def create_reel(request: ReelRequest):
             "message": script,
             "audio": base64.b64encode(audio).decode(),
             "video": base64.b64encode(video).decode(),
+            "image_status": image_success,
             "status": "success"
         }
 
-    except Exception:
+    except Exception as error:
+
+        print("Reel error:", str(error))
+
         return {
             "message": "स्क्रिप्ट, आवाज या वीडियो बनाने में समस्या आई।",
             "status": "error"
