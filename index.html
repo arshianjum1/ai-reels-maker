@@ -1,11 +1,9 @@
 <!DOCTYPE html><html lang="hi">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AI Reels Maker</title><style>
-* {
-    box-sizing: border-box;
-}
+* { box-sizing: border-box; }
 
 body {
     background: #101020;
@@ -13,23 +11,29 @@ body {
     font-family: Arial, sans-serif;
     max-width: 600px;
     margin: auto;
-    padding: 20px;
+    padding: 16px;
 }
 
-h1 {
-    text-align: center;
+h1 { text-align: center; }
+
+section {
+    background: #1c1c32;
+    padding: 16px;
+    border-radius: 14px;
+    margin: 15px 0;
 }
 
-textarea, select, input, button {
+input, textarea, button {
     width: 100%;
-    padding: 14px;
-    margin-top: 12px;
-    border-radius: 10px;
+    padding: 13px;
+    margin-top: 10px;
+    border-radius: 9px;
     font-size: 16px;
 }
 
 textarea {
-    min-height: 140px;
+    min-height: 150px;
+    resize: vertical;
 }
 
 button {
@@ -40,96 +44,98 @@ button {
     cursor: pointer;
 }
 
-button:disabled {
-    background: gray;
-}
+button:disabled { opacity: 0.6; }
 
-#reelButton {
-    background: #159b70;
-}
+#reelButton { background: #159b70; }
 
 #previewContainer {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 12px;
+    gap: 15px;
     margin-top: 15px;
 }
 
 .scene {
-    background: #202038;
-    padding: 8px;
-    border-radius: 10px;
+    background: #292942;
+    padding: 12px;
+    border-radius: 12px;
 }
+
+.scene h4 { margin: 0 0 8px; }
 
 .scene img {
     width: 100%;
-    height: 180px;
-    object-fit: cover;
+    height: 220px;
+    object-fit: contain;
+    background: black;
     border-radius: 8px;
 }
 
 .scene p {
-    margin: 7px 0 0;
+    line-height: 1.5;
     font-size: 14px;
 }
 
-video {
-    width: 100%;
-    margin-top: 15px;
-    border-radius: 10px;
+.controls {
+    display: flex;
+    gap: 8px;
 }
+
+.controls button {
+    flex: 1;
+    width: auto;
+    font-size: 14px;
+}
+
+.remove { background: #b83d50; }
 
 #status {
     white-space: pre-wrap;
-    margin-top: 15px;
     line-height: 1.5;
 }
 
-hr {
-    margin-top: 25px;
-    opacity: 0.2;
-}
-</style></head><body><h1>AI Reels Maker</h1><p>अपना टॉपिक लिखें</p><input
-id="topic"
-type="text"
-placeholder="जैसे: मोबाइल फोन के 5 रहस्य"
+video { width: 100%; }
 
-«»
+#download {
+    color: #7effc0;
+    display: block;
+    margin-top: 15px;
+}
+
+[hidden] { display: none !important; }
+</style></head><body><h1>🎬 AI Reels Maker</h1><section>
+    <h3>Step 1: टॉपिक लिखें</h3><input id="topic" type="text"
+placeholder="जैसे: मोबाइल फोन के 5 रहस्य">
 
 <button id="scriptButton" type="button">
-    Generate Script
-</button><p>आपकी स्क्रिप्ट यहाँ आएगी। आप इसे एडिट भी कर सकते हैं।</p><textarea
-    id="script"
-    placeholder="Generate Script दबाने के बाद स्क्रिप्ट यहाँ आएगी..."
-></textarea><hr><h3>अपनी गैलरी से Scene की फोटो चुनें</h3><p>
-पहली फोटो पहले सीन में, दूसरी फोटो दूसरे सीन में लगेगी।
-आप एक साथ कई फोटो चुन सकते हैं।
-</p><input
-type="file"
-id="photo"
+    ✍️ Generate Script
+</button>
+
+<p>स्क्रिप्ट यहाँ आएगी। आप इसे एडिट कर सकते हैं।</p>
+
+<textarea id="script"
+placeholder="यहाँ स्क्रिप्ट दिखाई देगी..."></textarea>
+
+</section><section>
+    <h3>Step 2: Scene की फोटो चुनें</h3><p>गैलरी से कई फोटो चुनें। हर फोटो एक अलग सीन में लगेगी।</p>
+
+<input type="file" id="photo"
 accept="image/jpeg,image/png,image/webp"
-multiple
+multiple>
 
-«»
+<p id="photoCount">अभी कोई फोटो नहीं चुनी गई।</p>
 
-<p id="photoCount">अभी कोई फोटो नहीं चुनी गई।</p><div id="previewContainer"></div><select id="voice">
-    <option value="female">महिला आवाज</option>
-    <option value="male">पुरुष आवाज</option>
-</select><button id="reelButton" type="button">
-    Generate Reel
-</button><p id="status"></p><video id="video" controls hidden></video>
+<div id="previewContainer"></div>
 
-<a
-id="download"
-hidden
-style="display:block; color:#7effc0; margin-top:15px;"
+</section><section>
+    <h3>Step 3: रील बनाएँ</h3><button id="reelButton" type="button">
+    🎥 Generate Reel
+</button>
 
-«»
+</section><p id="status" role="status"></p><video id="video" controls hidden></video>
 
-Download Video
-
+<a id="download" hidden>
+    ⬇️ Download Video
 </a><script>
-
 const API = "https://ai-reels-maker-fd2h.onrender.com";
 
 const topic = document.getElementById("topic");
@@ -143,18 +149,94 @@ const statusBox = document.getElementById("status");
 const video = document.getElementById("video");
 const download = document.getElementById("download");
 
-const previewContainer =
-    document.getElementById("previewContainer");
-
-const photoCount =
-    document.getElementById("photoCount");
+const previewContainer = document.getElementById("previewContainer");
+const photoCount = document.getElementById("photoCount");
 
 let selectedImages = [];
 
+function splitScript(text, count) {
+    const sentences = text.trim().split(/(?<=[।.!?])\s+/)
+        .filter(Boolean);
+
+    const scenes = [];
+
+    for (let i = 0; i < count; i++) {
+        const start = Math.floor(i * sentences.length / count);
+        const end = Math.floor((i + 1) * sentences.length / count);
+        scenes.push(sentences.slice(start, end).join(" "));
+    }
+
+    return scenes;
+}
+
+function renderScenes() {
+    previewContainer.innerHTML = "";
+
+    const scenes = splitScript(
+        script.value,
+        selectedImages.length
+    );
+
+    photoCount.innerText =
+        selectedImages.length
+        ? selectedImages.length + " फोटो चुनी गई हैं।"
+        : "अभी कोई फोटो नहीं चुनी गई।";
+
+    selectedImages.forEach(function(image, index) {
+        const card = document.createElement("div");
+        card.className = "scene";
+
+        const heading = document.createElement("h4");
+        heading.textContent = "Scene " + (index + 1);
+
+        const img = document.createElement("img");
+        img.src = image;
+        img.alt = "Scene " + (index + 1);
+
+        const text = document.createElement("p");
+        text.textContent = scenes[index] ||
+            "इस सीन के लिए स्क्रिप्ट उपलब्ध नहीं है।";
+
+        const controls = document.createElement("div");
+        controls.className = "controls";
+
+        const up = document.createElement("button");
+        up.textContent = "⬆️ ऊपर";
+        up.disabled = index === 0;
+
+        up.onclick = function() {
+            [selectedImages[index - 1], selectedImages[index]] =
+            [selectedImages[index], selectedImages[index - 1]];
+            renderScenes();
+        };
+
+        const down = document.createElement("button");
+        down.textContent = "⬇️ नीचे";
+        down.disabled = index === selectedImages.length - 1;
+
+        down.onclick = function() {
+            [selectedImages[index + 1], selectedImages[index]] =
+            [selectedImages[index], selectedImages[index + 1]];
+            renderScenes();
+        };
+
+        const remove = document.createElement("button");
+        remove.textContent = "हटाएँ";
+        remove.className = "remove";
+
+        remove.onclick = function() {
+            selectedImages.splice(index, 1);
+            renderScenes();
+        };
+
+        controls.append(up, down, remove);
+        card.append(heading, img, text, controls);
+        previewContainer.appendChild(card);
+    });
+}
+
 function readPhoto(file) {
-
     return new Promise(function(resolve, reject) {
-
         const reader = new FileReader();
 
         reader.onload = function() {
@@ -169,204 +251,117 @@ function readPhoto(file) {
     });
 }
 
-
-// कई फोटो चुनना और उनका Preview दिखाना
-
 photo.onchange = async function() {
-
-    selectedImages = [];
-    previewContainer.innerHTML = "";
-
     const files = Array.from(photo.files);
 
-    if (!files.length) {
-        photoCount.innerText = "अभी कोई फोटो नहीं चुनी गई।";
-        return;
-    }
+    if (!files.length) return;
 
-    if (files.length > 20) {
-        statusBox.innerText =
-            "एक रील में अधिकतम 20 फोटो चुन सकते हैं।";
-
+    if (selectedImages.length + files.length > 20) {
+        statusBox.textContent = "अधिकतम 20 फोटो चुन सकते हैं।";
         photo.value = "";
-        photoCount.innerText = "अभी कोई फोटो नहीं चुनी गई।";
         return;
     }
 
     for (const file of files) {
-
-        if (!file.type.startsWith("image/")) {
-            statusBox.innerText =
-                "कृपया केवल फोटो चुनें।";
-
-            photo.value = "";
-            selectedImages = [];
-            previewContainer.innerHTML = "";
-            return;
-        }
-
         if (file.size > 5 * 1024 * 1024) {
-            statusBox.innerText =
-                file.name + " 5 MB से बड़ी है। छोटी फोटो चुनें।";
-
+            statusBox.textContent =
+                file.name + " बहुत बड़ी है। 5 MB से छोटी फोटो चुनें।";
             photo.value = "";
-            selectedImages = [];
-            previewContainer.innerHTML = "";
             return;
         }
     }
 
     try {
-
-        for (let i = 0; i < files.length; i++) {
-
-            const imageData = await readPhoto(files[i]);
-
-            selectedImages.push(imageData);
-
-            const scene = document.createElement("div");
-            scene.className = "scene";
-
-            const img = document.createElement("img");
-            img.src = imageData;
-            img.alt = "Scene " + (i + 1);
-
-            const label = document.createElement("p");
-            label.innerText = "Scene " + (i + 1);
-
-            scene.appendChild(img);
-            scene.appendChild(label);
-
-            previewContainer.appendChild(scene);
-        }
-
-        photoCount.innerText =
-            selectedImages.length + " फोटो चुनी गई हैं।";
-
-        statusBox.innerText =
-            "फोटो तैयार हैं। अब Generate Reel दबाएँ।";
-
+        const images = await Promise.all(files.map(readPhoto));
+        selectedImages.push(...images);
+        renderScenes();
+        statusBox.textContent = "फोटो तैयार हैं।";
     } catch (error) {
-
-        statusBox.innerText = error.message;
+        statusBox.textContent = error.message;
     }
+
+    photo.value = "";
 };
 
-
-// केवल स्क्रिप्ट जनरेट करना
+script.oninput = renderScenes;
 
 scriptButton.onclick = async function() {
-
     if (!topic.value.trim()) {
-        statusBox.innerText = "पहले टॉपिक लिखें।";
+        statusBox.textContent = "पहले टॉपिक लिखें।";
         return;
     }
 
     scriptButton.disabled = true;
-    scriptButton.innerText = "Script Generating...";
-
-    statusBox.innerText =
-        "आपकी स्क्रिप्ट तैयार हो रही है...";
+    scriptButton.textContent = "Script Generating...";
+    statusBox.textContent = "स्क्रिप्ट बन रही है...";
 
     try {
-
-        const response = await fetch(
-            API + "/generate-script",
-            {
-                method: "POST",
-
-                headers: {
-                    "Content-Type": "application/json"
-                },
-
-                body: JSON.stringify({
-                    topic: topic.value.trim()
-                })
-            }
-        );
+        const response = await fetch(API + "/generate-script", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                topic: topic.value.trim()
+            })
+        });
 
         const data = await response.json();
 
         if (!response.ok || data.status !== true) {
-            throw new Error(
-                data.message || "स्क्रिप्ट नहीं बनी।"
-            );
+            throw new Error(data.message || "स्क्रिप्ट नहीं बनी।");
         }
 
         script.value = data.script || data.message;
+        renderScenes();
 
-        statusBox.innerText =
-            "स्क्रिप्ट सफलतापूर्वक तैयार हो गई!";
+        statusBox.textContent = "स्क्रिप्ट तैयार है!";
 
     } catch (error) {
-
-        statusBox.innerText =
-            "Error: " + error.message;
-
+        statusBox.textContent = "Error: " + error.message;
     } finally {
-
         scriptButton.disabled = false;
-        scriptButton.innerText = "Generate Script";
+        scriptButton.textContent = "✍️ Generate Script";
     }
 };
 
-
-// कई फोटो और स्क्रिप्ट से Scene-by-Scene वीडियो बनाना
-
 reelButton.onclick = async function() {
-
     if (!script.value.trim()) {
-        statusBox.innerText =
-            "पहले स्क्रिप्ट जनरेट करें।";
+        statusBox.textContent = "पहले स्क्रिप्ट बनाइए।";
         return;
     }
 
-    if (!selectedImages.length) {
-        statusBox.innerText =
-            "पहले गैलरी से कई फोटो चुनें।";
+    if (selectedImages.length < 1) {
+        statusBox.textContent = "पहले फोटो चुनिए।";
         return;
     }
 
     reelButton.disabled = true;
-    reelButton.innerText = "Video Generating...";
+    reelButton.textContent = "Video Generating...";
 
     video.hidden = true;
     download.hidden = true;
 
-    statusBox.innerText =
-        selectedImages.length +
-        " Scene की वीडियो बन रही है। कृपया इंतजार करें...";
+    statusBox.textContent =
+        "आपके " + selectedImages.length +
+        " सीन की वीडियो बन रही है। इंतजार करें...";
 
     try {
-
-        const response = await fetch(
-            API + "/create-reel",
-            {
-                method: "POST",
-
-                headers: {
-                    "Content-Type": "application/json"
-                },
-
-                body: JSON.stringify({
-
-                    script: script.value,
-
-                    voice:
-                        document.getElementById("voice").value,
-
-                    images: selectedImages
-
-                })
-            }
-        );
+        const response = await fetch(API + "/create-reel", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                script: script.value.trim(),
+                images: selectedImages
+            })
+        });
 
         const data = await response.json();
 
         if (!response.ok || data.status !== true) {
-            throw new Error(
-                data.message || "वीडियो नहीं बनी।"
-            );
+            throw new Error(data.message || "वीडियो नहीं बनी।");
         }
 
         video.src = data.video;
@@ -376,20 +371,14 @@ reelButton.onclick = async function() {
         download.download = "my-reel.mp4";
         download.hidden = false;
 
-        statusBox.innerText =
-            "आपकी Scene-by-Scene रील तैयार है!";
+        statusBox.textContent = "आपकी रील तैयार है!";
 
     } catch (error) {
-
-        statusBox.innerText =
-            "Error: " + error.message;
-
+        statusBox.textContent = "Error: " + error.message;
     } finally {
-
         reelButton.disabled = false;
-        reelButton.innerText = "Generate Reel";
+        reelButton.textContent = "🎥 Generate Reel";
     }
 };
-
 </script></body>
 </html>
