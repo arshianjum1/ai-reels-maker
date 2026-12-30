@@ -26,8 +26,12 @@ app.add_middleware(
 )
 
 
-class ReelRequest(BaseModel):
+class TopicRequest(BaseModel):
     topic: str
+
+
+class ReelRequest(BaseModel):
+    script: str
     voice: str = "female"
     image: str
 
@@ -47,6 +51,7 @@ def generate_script(topic):
                 "content": (
                     "30 से 40 सेकंड की आकर्षक "
                     "Hindi Instagram Reel script लिखो। "
+                    "शुरुआत दमदार Hook से करो। "
                     "सिर्फ बोलने वाली स्क्रिप्ट दो। "
                     "Topic: " + topic
                 )
@@ -74,6 +79,37 @@ def generate_script(topic):
     return result["choices"][0]["message"]["content"]
 
 
+@app.post("/generate-script")
+def create_script(data: TopicRequest):
+
+    try:
+
+        if not data.topic.strip():
+            return {
+                "status": False,
+                "message": "पहले अपना टॉपिक लिखिए।"
+            }
+
+        print("FRESH-3: Generating script")
+
+        script = generate_script(data.topic)
+
+        return {
+            "status": True,
+            "script": script,
+            "message": script
+        }
+
+    except Exception as error:
+
+        print("FRESH-3: Script error", str(error))
+
+        return {
+            "status": False,
+            "message": str(error)
+        }
+
+
 def prepare_image(image_data, output_path):
 
     if "," in image_data:
@@ -92,7 +128,6 @@ def prepare_image(image_data, output_path):
     with Image.open(input_path) as image:
 
         image = ImageOps.exif_transpose(image)
-
         image.thumbnail((480, 854))
 
         background = Image.new(
@@ -104,12 +139,15 @@ def prepare_image(image_data, output_path):
         x = (480 - image.width) // 2
         y = (854 - image.height) // 2
 
+        if image.mode not in ("RGB", "RGBA"):
+            image = image.convert("RGBA")
+
         background.paste(image, (x, y))
 
         background.save(
             output_path,
             "JPEG",
-            quality=85
+            quality=80
         )
 
 
@@ -139,7 +177,7 @@ def get_duration(audio_path):
     )
 
     if not match:
-        raise Exception("Audio duration नहीं मिली")
+        raise Exception("Audio duration नहीं मिली।")
 
     hours, minutes, seconds = map(
         float,
@@ -155,34 +193,31 @@ def generate_video(image_path, audio_path, video_path):
 
     duration = get_duration(audio_path)
 
-    print("FRESH-2: Video duration", duration)
+    print("FRESH-3: Video duration", duration)
 
     command = [
         ffmpeg,
         "-y",
 
         "-loop", "1",
-        "-framerate", "15",
+        "-framerate", "12",
         "-i", image_path,
 
         "-i", audio_path,
 
         "-t", str(duration),
 
-        "-vf", "setsar=1",
+        "-vf", "scale=480:854,setsar=1,format=yuv420p",
 
         "-c:v", "libx264",
         "-preset", "ultrafast",
         "-crf", "30",
         "-threads", "2",
 
-        "-pix_fmt", "yuv420p",
-
         "-c:a", "aac",
         "-b:a", "96k",
 
         "-shortest",
-
         "-movflags", "+faststart",
 
         video_path
@@ -200,7 +235,7 @@ def generate_video(image_path, audio_path, video_path):
         raise Exception(
             result.stderr.decode(
                 errors="replace"
-            )[-1000:]
+            )[-1500:]
         )
 
 
@@ -209,18 +244,16 @@ def create_reel(data: ReelRequest):
 
     try:
 
-        if not data.topic.strip():
-
+        if not data.script.strip():
             return {
                 "status": False,
-                "message": "Topic लिखिए"
+                "message": "पहले स्क्रिप्ट जनरेट कीजिए।"
             }
 
         if not data.image:
-
             return {
                 "status": False,
-                "message": "फोटो अपलोड कीजिए"
+                "message": "अपनी फोटो अपलोड कीजिए।"
             }
 
         with tempfile.TemporaryDirectory() as temp:
@@ -237,25 +270,21 @@ def create_reel(data: ReelRequest):
                 temp, "reel.mp4"
             )
 
-            print("FRESH-2: Preparing photo")
+            print("FRESH-3: Preparing photo")
 
             prepare_image(
                 data.image,
                 image_path
             )
 
-            print("FRESH-2: Generating script")
-
-            script = generate_script(data.topic)
-
-            print("FRESH-2: Generating voice")
+            print("FRESH-3: Generating voice")
 
             generate_voice(
-                script,
+                data.script,
                 audio_path
             )
 
-            print("FRESH-2: Generating video")
+            print("FRESH-3: Generating video")
 
             generate_video(
                 image_path,
@@ -271,13 +300,13 @@ def create_reel(data: ReelRequest):
 
             return {
                 "status": True,
-                "message": script,
+                "message": "आपकी रील तैयार है!",
                 "video": "data:video/mp4;base64," + video_data
             }
 
     except Exception as error:
 
-        print("FRESH-2: Error", str(error))
+        print("FRESH-3: Reel error", str(error))
 
         return {
             "status": False,
