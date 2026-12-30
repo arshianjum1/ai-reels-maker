@@ -5,301 +5,413 @@ import asyncio
 import subprocess
 import tempfile
 import urllib.request
-import binascii
+import re
 
-import edge_tts
 import imageio_ffmpeg
+
+from gtts import gTTS
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
 from pydantic import BaseModel
 
 
 app = FastAPI(title="AI Reels Maker")
 
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
     allow_methods=["*"],
-    allow_headers=["*"],
+    allow_headers=["*"]
 )
 
 
 class ReelRequest(BaseModel):
+
     topic: str
+
     voice: str = "female"
-    image_style: str = "auto"
-    image: str = ""
+
+    image: str
 
 
 @app.get("/")
 def home():
-    return {"message": "AI Reels Maker is running!"}
+
+    return {
+        "message": "AI Reels Maker is running",
+        "version": "fresh-1"
+    }
 
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+
+    return {
+        "status": "ok",
+        "version": "fresh-1"
+    }
 
 
-async def generate_voice(script, voice_type):
+def generate_script(topic, api_key):
 
-    male = voice_type in ["male", "deep_male"]
+    prompt = f"""
+    टॉपिक: {topic}
 
-    if male:
-        voices = [
-            "hi-IN-MadhurNeural",
-            "hi-IN-SwaraNeural"
+    इस टॉपिक पर 60 से 90 शब्दों की
+    हिंदी Instagram Reel Script लिखो।
+
+    शुरुआत में दमदार Hook हो।
+
+    भाषा आसान और मनोरंजक हो।
+
+    सिर्फ बोलने योग्य टेक्स्ट लिखो।
+
+    कोई शीर्षक, नंबरिंग या
+    वीडियो बनाने के निर्देश मत लिखो।
+    """
+
+    payload = {
+
+        "model": "openrouter/free",
+
+        "messages": [
+
+            {
+                "role": "user",
+                "content": prompt
+            }
+
         ]
-    else:
-        voices = [
-            "hi-IN-SwaraNeural",
-            "hi-IN-MadhurNeural"
-        ]
+    }
 
-    rate = "+0%"
-    pitch = "+0Hz"
+    request = urllib.request.Request(
 
-    if voice_type == "deep_male":
-        pitch = "-12Hz"
+        "https://openrouter.ai/api/v1/chat/completions",
 
-    elif voice_type == "energetic_female":
-        rate = "+15%"
-        pitch = "+5Hz"
+        data=json.dumps(payload).encode("utf-8"),
 
-    last_error = None
+        headers={
 
-    for attempt in range(3):
+            "Authorization": f"Bearer {api_key}",
 
-        selected_voice = voices[attempt % len(voices)]
+            "Content-Type": "application/json"
+        }
+    )
 
-        try:
-            print(
-                f"Voice attempt {attempt + 1}: "
-                f"{selected_voice}"
-            )
+    with urllib.request.urlopen(
+        request,
+        timeout=60
+    ) as response:
 
-            communicator = edge_tts.Communicate(
-                script,
-                selected_voice,
-                rate=rate,
-                pitch=pitch
-            )
+        data = json.load(response)
 
-            audio = bytearray()
+    return data["choices"][0]["message"]["content"]
 
-            async for chunk in communicator.stream():
 
-                if chunk["type"] == "audio":
-                    audio.extend(chunk["data"])
+def generate_voice(script, audio_path):
 
-            if not audio:
-                raise Exception("Audio खाली मिला।")
+    tts = gTTS(
 
-            print("Voice generated successfully")
+        text=script,
 
-            return audio
+        lang="hi",
 
-        except Exception as error:
+        slow=False
+    )
 
-            last_error = error
+    tts.save(audio_path)
 
-            print(
-                f"Voice attempt {attempt + 1} failed:",
-                str(error)
-            )
 
-            if attempt < 2:
-                await asyncio.sleep(3)
+def get_audio_duration(ffmpeg, audio_path):
 
-    raise Exception(
-        f"तीन कोशिशों के बाद भी आवाज नहीं बनी: "
-        f"{last_error}"
+    result = subprocess.run(
+
+        [ffmpeg, "-i", audio_path],
+
+        capture_output=True,
+
+        text=True,
+
+        timeout=15
+    )
+
+    match = re.search(
+
+        r"Duration: (\d+):(\d+):(\d+(?:\.\d+)?)",
+
+        result.stderr
+    )
+
+    if not match:
+
+        raise Exception(
+            "आवाज की लंबाई पता नहीं चली।"
+        )
+
+    hours = int(match.group(1))
+
+    minutes = int(match.group(2))
+
+    seconds = float(match.group(3))
+
+    return hours * 3600 + minutes * 60 + seconds
+
+
+def generate_video(image_path, audio_path, video_path):
+
+    ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+
+    duration = get_audio_duration(
+
+        ffmpeg,
+
+        audio_path
+    )
+
+    command = [
+
+        ffmpeg,
+
+        "-y",
+
+        "-loop", "1",
+
+        "-i", image_path,
+
+        "-i", audio_path,
+
+        "-t", str(duration),
+
+        "-vf",
+
+        "scale=720:1280:"
+        "force_original_aspect_ratio=decrease,"
+        "pad=720:1280:(ow-iw)/2:(oh-ih)/2,"
+        "setsar=1",
+
+        "-c:v", "libx264",
+
+        "-preset", "ultrafast",
+
+        "-crf", "28",
+
+        "-pix_fmt", "yuv420p",
+
+        "-r", "24",
+
+        "-c:a", "aac",
+
+        "-b:a", "128k",
+
+        "-movflags", "+faststart",
+
+        video_path
+    ]
+
+    subprocess.run(
+
+        command,
+
+        check=True,
+
+        capture_output=True,
+
+        timeout=120
     )
 
 
 @app.post("/create-reel")
 async def create_reel(request: ReelRequest):
 
-    api_key = os.getenv("OPENROUTER_API_KEY")
-
-    if not api_key:
-        return {
-            "message": "AI API Key सेट नहीं हुई है।",
-            "status": "error"
-        }
-
-    if not request.image:
-        return {
-            "message": "कृपया गैलरी से एक फोटो चुनें।",
-            "status": "error"
-        }
+    print(
+        "FRESH-1: Request received",
+        flush=True
+    )
 
     try:
-        image_data = request.image
 
-        if "," in image_data:
-            image_data = image_data.split(",", 1)[1]
+        if not request.topic.strip():
 
-        try:
-            image_bytes = base64.b64decode(
-                image_data,
-                validate=True
+            raise ValueError(
+                "कृपया टॉपिक लिखें।"
             )
-        except (ValueError, binascii.Error):
-            return {
-                "message": "फोटो का फॉर्मेट सही नहीं है।",
-                "status": "error"
-            }
 
-        if not image_bytes:
-            return {
-                "message": "फोटो खाली है।",
-                "status": "error"
-            }
+        if not request.image:
 
-        if len(image_bytes) > 5 * 1024 * 1024:
-            return {
-                "message": "फोटो 5 MB से छोटी होनी चाहिए।",
-                "status": "error"
-            }
+            raise ValueError(
+                "कृपया फोटो चुनें।"
+            )
 
-        prompt = f"""
-        टॉपिक: {request.topic}
+        api_key = os.getenv("OPENROUTER_API_KEY")
 
-        इस टॉपिक पर 30 से 60 सेकंड की
-        प्रोफेशनल हिंदी Instagram Reel की
-        Voice Over Script तैयार करो।
+        if not api_key:
 
-        सिर्फ वह टेक्स्ट लिखो जिसे नैरेटर बोलेगा।
-        शुरुआत में दमदार Hook हो।
-        भाषा आसान और मनोरंजक हो।
-        सिर्फ मुख्य और जरूरी बातें बताओ।
-        अंत में छोटा Call to Action हो।
-        Scene, Hook, Intro, Outro जैसे शब्द
-        और फोटो या वीडियो दिखाने के निर्देश मत लिखो।
-        कोई शीर्षक, ब्रैकेट या नंबरिंग मत लिखो।
-        सिर्फ बोलने योग्य स्क्रिप्ट दो।
-        """
+            raise ValueError(
+                "Render में OPENROUTER_API_KEY नहीं मिली।"
+            )
 
-        payload = {
-            "model": "openrouter/free",
-            "messages": [
-                {"role": "user", "content": prompt}
-            ]
-        }
+        image_data = request.image.split(",")[-1]
 
-        req = urllib.request.Request(
-            "https://openrouter.ai/api/v1/chat/completions",
-            data=json.dumps(payload).encode("utf-8"),
-            headers={
-                "Authorization": f"Bearer {api_key}",
-                "Content-Type": "application/json"
-            }
+        image_bytes = base64.b64decode(
+
+            image_data,
+
+            validate=True
         )
 
-        def generate_script():
-            with urllib.request.urlopen(
-                req,
-                timeout=60
-            ) as response:
-                return json.loads(response.read())
+        if not image_bytes:
 
-        data = await asyncio.to_thread(generate_script)
+            raise ValueError("फोटो खाली है।")
 
-        script = data["choices"][0]["message"]["content"]
+        if len(image_bytes) > 5 * 1024 * 1024:
 
-        print("Script generated successfully")
-
-        try:
-            audio = await generate_voice(
-                script,
-                request.voice
+            raise ValueError(
+                "फोटो 5 MB से छोटी होनी चाहिए।"
             )
 
-        except Exception as error:
+        script = await asyncio.to_thread(
 
-            print("Voice final error:", str(error))
+            generate_script,
 
-            return {
-                "message": "AI आवाज बनाने में समस्या आई। कुछ देर बाद दोबारा कोशिश करें।",
-                "status": "error"
-            }
+            request.topic,
+
+            api_key
+        )
+
+        print(
+            "FRESH-1: Script generated",
+            flush=True
+        )
 
         with tempfile.TemporaryDirectory() as folder:
 
-            audio_path = os.path.join(folder, "voice.mp3")
-            image_path = os.path.join(folder, "photo.jpg")
-            video_path = os.path.join(folder, "reel.mp4")
+            image_path = os.path.join(
 
-            with open(audio_path, "wb") as file:
-                file.write(audio)
+                folder,
+
+                "photo"
+            )
+
+            audio_path = os.path.join(
+
+                folder,
+
+                "voice.mp3"
+            )
+
+            video_path = os.path.join(
+
+                folder,
+
+                "reel.mp4"
+            )
 
             with open(image_path, "wb") as file:
+
                 file.write(image_bytes)
 
-            ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+            await asyncio.wait_for(
 
-            command = [
-                ffmpeg,
-                "-y",
-                "-loop", "1",
-                "-i", image_path,
-                "-i", audio_path,
-                "-vf",
-                "scale=1080:1920:"
-                "force_original_aspect_ratio=increase,"
-                "crop=1080:1920,setsar=1",
-                "-map", "0:v",
-                "-map", "1:a",
-                "-c:v", "libx264",
-                "-preset", "ultrafast",
-                "-crf", "28",
-                "-pix_fmt", "yuv420p",
-                "-r", "24",
-                "-c:a", "aac",
-                "-b:a", "128k",
-                "-shortest",
-                "-movflags", "+faststart",
-                video_path
-            ]
+                asyncio.to_thread(
+
+                    generate_voice,
+
+                    script,
+
+                    audio_path
+                ),
+
+                timeout=45
+            )
+
+            print(
+
+                "FRESH-1: Voice generated",
+
+                flush=True
+            )
 
             await asyncio.to_thread(
-                subprocess.run,
-                command,
-                check=True,
-                capture_output=True,
-                timeout=120
+
+                generate_video,
+
+                image_path,
+
+                audio_path,
+
+                video_path
+            )
+
+            print(
+
+                "FRESH-1: Video generated",
+
+                flush=True
             )
 
             with open(video_path, "rb") as file:
-                video = file.read()
+
+                video_bytes = file.read()
 
         return {
+
             "message": script,
-            "audio": base64.b64encode(audio).decode(),
-            "video": base64.b64encode(video).decode(),
-            "image_status": True,
+
+            "video": base64.b64encode(
+
+                video_bytes
+
+            ).decode("utf-8"),
+
             "status": "success"
         }
 
     except subprocess.CalledProcessError as error:
 
+        details = error.stderr.decode(
+
+            errors="replace"
+
+        )[-1000:]
+
         print(
-            "FFmpeg error:",
-            error.stderr.decode(errors="replace")
+
+            "FRESH-1: FFmpeg error",
+
+            details,
+
+            flush=True
         )
 
         return {
-            "message": "फोटो से वीडियो बनाने में समस्या आई। JPG या PNG फोटो चुनकर दोबारा कोशिश करें।",
+
+            "message":
+
+            "वीडियो बनाने में समस्या आई। "
+            "दूसरी JPG या PNG फोटो चुनें।",
+
             "status": "error"
         }
 
     except Exception as error:
 
-        print("Reel error:", str(error))
+        print(
+
+            "FRESH-1: Error",
+
+            repr(error),
+
+            flush=True
+        )
 
         return {
-            "message": "स्क्रिप्ट या वीडियो बनाने में समस्या आई।",
+
+            "message":
+
+            str(error) or "वीडियो नहीं बना।",
+
             "status": "error"
         }
