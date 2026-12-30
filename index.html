@@ -47,9 +47,13 @@ button {
     cursor: pointer;
 }
 
-button:disabled { opacity: 0.6; }
+button:disabled {
+    opacity: 0.6;
+}
 
-#reelButton { background: #159b70; }
+#reelButton {
+    background: #159b70;
+}
 
 #previewContainer {
     display: grid;
@@ -81,7 +85,9 @@ button:disabled { opacity: 0.6; }
     font-size: 14px;
 }
 
-.remove { background: #b83d50; }
+.remove {
+    background: #b83d50;
+}
 
 .voiceButton {
     background: #1676d2;
@@ -90,9 +96,14 @@ button:disabled { opacity: 0.6; }
 #status {
     white-space: pre-wrap;
     line-height: 1.5;
+    background: #292942;
+    padding: 12px;
+    border-radius: 10px;
 }
 
-video { width: 100%; }
+video {
+    width: 100%;
+}
 
 #download {
     color: #7effc0;
@@ -100,7 +111,9 @@ video { width: 100%; }
     margin-top: 15px;
 }
 
-[hidden] { display: none !important; }
+[hidden] {
+    display: none !important;
+}
 </style>
 </head>
 
@@ -111,26 +124,30 @@ video { width: 100%; }
 <section>
     <h3>Step 1: टॉपिक लिखें</h3>
 
-    <input id="topic"
-    placeholder="जैसे: मोबाइल फोन के 5 रहस्य">
+    <input
+        id="topic"
+        type="text"
+        placeholder="जैसे: मोबाइल फोन के 5 रहस्य">
 
-    <button id="scriptButton">
+    <button id="scriptButton" type="button">
         ✍️ Generate Script
     </button>
 
     <p>स्क्रिप्ट यहाँ आएगी। आप इसे एडिट कर सकते हैं।</p>
 
-    <textarea id="script"
-    placeholder="यहाँ स्क्रिप्ट दिखाई देगी..."></textarea>
+    <textarea
+        id="script"
+        placeholder="यहाँ स्क्रिप्ट दिखाई देगी..."></textarea>
 </section>
 
 <section>
     <h3>Step 2: Scene की फोटो चुनें</h3>
 
-    <input type="file"
-    id="photo"
-    accept="image/*"
-    multiple>
+    <input
+        type="file"
+        id="photo"
+        accept="image/jpeg,image/png,image/webp"
+        multiple>
 
     <p id="photoCount">
         अभी कोई फोटो नहीं चुनी गई।
@@ -160,12 +177,14 @@ video { width: 100%; }
 <section>
     <h3>Step 4: रील बनाएँ</h3>
 
-    <button id="reelButton">
+    <button id="reelButton" type="button">
         🎥 Generate Reel
     </button>
 </section>
 
-<p id="status"></p>
+<p id="status" role="status">
+    वेबसाइट तैयार है।
+</p>
 
 <video id="video" controls hidden></video>
 
@@ -174,49 +193,89 @@ video { width: 100%; }
 </a>
 
 <script>
-
-const API =
-"https://ai-reels-maker-fd2h.onrender.com";
+const API = "https://ai-reels-maker-fd2h.onrender.com";
 
 const topic = document.getElementById("topic");
 const script = document.getElementById("script");
 const photo = document.getElementById("photo");
-
 const language = document.getElementById("language");
 const speed = document.getElementById("speed");
 
-const scriptButton =
-document.getElementById("scriptButton");
-
-const reelButton =
-document.getElementById("reelButton");
-
-const statusBox =
-document.getElementById("status");
-
+const scriptButton = document.getElementById("scriptButton");
+const reelButton = document.getElementById("reelButton");
+const statusBox = document.getElementById("status");
 const video = document.getElementById("video");
-
-const download =
-document.getElementById("download");
-
-const previewContainer =
-document.getElementById("previewContainer");
-
-const photoCount =
-document.getElementById("photoCount");
+const download = document.getElementById("download");
+const previewContainer = document.getElementById("previewContainer");
+const photoCount = document.getElementById("photoCount");
 
 let scenes = [];
+let currentAudio = null;
+
+function message(text) {
+    statusBox.textContent = text;
+}
+
+async function requestAPI(path, body) {
+    let response;
+
+    try {
+        response = await fetch(API + path, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(body)
+        });
+    } catch (error) {
+        throw new Error(
+            "Backend से कनेक्शन नहीं हुआ। Render जाँचें।"
+        );
+    }
+
+    let data;
+
+    try {
+        data = await response.json();
+    } catch (error) {
+        throw new Error(
+            "Backend से गलत जवाब मिला। HTTP " + response.status
+        );
+    }
+
+    if (!response.ok || data.status !== true) {
+        throw new Error(
+            data.message || "Backend Error: " + response.status
+        );
+    }
+
+    return data;
+}
 
 function splitScript(text, count) {
-    const words = text.trim().split(/\s+/)
-        .filter(Boolean);
+    if (!text.trim() || count < 1) return [];
 
-    return Array.from({length: count}, (_, i) =>
-        words.slice(
-            Math.floor(i * words.length / count),
-            Math.floor((i + 1) * words.length / count)
-        ).join(" ")
+    const words = text.trim().split(/\s+/);
+
+    return Array.from({ length: count }, (_, i) => {
+        const start = Math.floor(i * words.length / count);
+        const end = Math.floor((i + 1) * words.length / count);
+
+        return words.slice(start, end).join(" ");
+    });
+}
+
+function fillScenes() {
+    const parts = splitScript(
+        script.value,
+        scenes.length
     );
+
+    scenes.forEach((scene, index) => {
+        scene.text = parts[index] || "";
+    });
+
+    renderScenes();
 }
 
 function renderScenes() {
@@ -234,120 +293,4 @@ function renderScenes() {
         heading.textContent = "Scene " + (index + 1);
 
         const img = document.createElement("img");
-        img.src = scene.image;
-
-        const label = document.createElement("p");
-        label.textContent =
-            "इस फोटो पर क्या बोलना है:";
-
-        const text = document.createElement("textarea");
-        text.value = scene.text;
-        text.placeholder =
-            "इस सीन की स्क्रिप्ट लिखें...";
-
-        text.oninput = () => {
-            scene.text = text.value;
-        };
-
-        const voiceButton =
-            document.createElement("button");
-
-        voiceButton.className = "voiceButton";
-        voiceButton.textContent = "🔊 आवाज़ सुनें";
-
-        voiceButton.onclick = async () => {
-            if (!scene.text.trim()) {
-                statusBox.textContent =
-                    "पहले Scene की स्क्रिप्ट लिखें।";
-                return;
-            }
-
-            voiceButton.disabled = true;
-            voiceButton.textContent = "आवाज़ बन रही है...";
-
-            try {
-                const response = await fetch(
-                    API + "/preview-voice", {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json"
-                    },
-                    body: JSON.stringify({
-                        text: scene.text,
-                        language: language.value,
-                        speed: speed.value
-                    })
-                });
-
-                const data = await response.json();
-
-                if (!data.status) {
-                    throw new Error(data.message);
-                }
-
-                new Audio(data.audio).play();
-
-            } catch (error) {
-                statusBox.textContent =
-                    "Error: " + error.message;
-            } finally {
-                voiceButton.disabled = false;
-                voiceButton.textContent =
-                    "🔊 आवाज़ सुनें";
-            }
-        };
-
-        const controls = document.createElement("div");
-        controls.className = "controls";
-
-        const up = document.createElement("button");
-        up.textContent = "⬆️ ऊपर";
-        up.disabled = index === 0;
-
-        up.onclick = () => {
-            [scenes[index - 1], scenes[index]] =
-            [scenes[index], scenes[index - 1]];
-            renderScenes();
-        };
-
-        const down = document.createElement("button");
-        down.textContent = "⬇️ नीचे";
-        down.disabled = index === scenes.length - 1;
-
-        down.onclick = () => {
-            [scenes[index + 1], scenes[index]] =
-            [scenes[index], scenes[index + 1]];
-            renderScenes();
-        };
-
-        const remove = document.createElement("button");
-        remove.textContent = "हटाएँ";
-        remove.className = "remove";
-
-        remove.onclick = () => {
-            scenes.splice(index, 1);
-            renderScenes();
-        };
-
-        controls.append(up, down, remove);
-
-        card.append(
-            heading,
-            img,
-            label,
-            text,
-            voiceButton,
-            controls
-        );
-
-        previewContainer.appendChild(card);
-    });
-}
-
-function readPhoto(file) {
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = () =>
-            reject(new Error("फोटो पढ़ी
+        img.src =
