@@ -5,12 +5,11 @@ import asyncio
 import subprocess
 import tempfile
 import urllib.request
-import shutil
+import binascii
 
 import edge_tts
 import imageio_ffmpeg
 
-from gradio_client import Client
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -30,6 +29,7 @@ class ReelRequest(BaseModel):
     topic: str
     voice: str = "female"
     image_style: str = "auto"
+    image: str = ""
 
 
 @app.get("/")
@@ -40,58 +40,6 @@ def home():
 @app.get("/health")
 def health():
     return {"status": "ok"}
-
-
-def generate_image(script, topic, style, output_path):
-
-    if style == "3d_cartoon":
-        style_prompt = (
-            "high quality 3D cartoon animation, "
-            "expressive characters, colorful, "
-            "cinematic lighting, detailed"
-        )
-    else:
-        style_prompt = (
-            "cinematic, visually engaging, "
-            "detailed, professional illustration, "
-            "appropriate artistic style for the story"
-        )
-
-    image_prompt = f"""
-    Create a vertical 9:16 image for a short video.
-
-    Topic: {topic}
-
-    Story context: {script[:700]}
-
-    Style: {style_prompt}
-
-    No text, no letters, no watermark.
-    """
-
-    client = Client(
-        "black-forest-labs/FLUX.1-schnell",
-        token=os.getenv("HF_TOKEN")
-    )
-
-    result = client.predict(
-        prompt=image_prompt,
-        seed=0,
-        randomize_seed=True,
-        width=768,
-        height=1024,
-        num_inference_steps=4,
-        api_name="/infer"
-    )
-
-    image_result = result[0]
-
-    if isinstance(image_result, dict):
-        source_path = image_result["path"]
-    else:
-        source_path = image_result
-
-    shutil.copyfile(source_path, output_path)
 
 
 @app.post("/create-reel")
@@ -105,41 +53,79 @@ async def create_reel(request: ReelRequest):
             "status": "error"
         }
 
-    prompt = f"""
-    टॉपिक: {request.topic}
-
-    इस टॉपिक पर 30 से 60 सेकंड की
-    प्रोफेशनल हिंदी Instagram Reel की
-    Voice Over Script तैयार करो।
-
-    सिर्फ वह टेक्स्ट लिखो जिसे नैरेटर बोलेगा।
-    शुरुआत में दमदार Hook हो।
-    भाषा आसान और मनोरंजक हो।
-    सिर्फ मुख्य और जरूरी बातें बताओ।
-    अंत में छोटा Call to Action हो।
-    Scene, Hook, Intro, Outro जैसे शब्द
-    और फोटो या वीडियो दिखाने के निर्देश मत लिखो।
-    कोई शीर्षक, ब्रैकेट या नंबरिंग मत लिखो।
-    सिर्फ बोलने योग्य स्क्रिप्ट दो।
-    """
-
-    payload = {
-        "model": "openrouter/free",
-        "messages": [
-            {"role": "user", "content": prompt}
-        ]
-    }
-
-    req = urllib.request.Request(
-        "https://openrouter.ai/api/v1/chat/completions",
-        data=json.dumps(payload).encode("utf-8"),
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json"
+    if not request.image:
+        return {
+            "message": "कृपया गैलरी से एक फोटो चुनें।",
+            "status": "error"
         }
-    )
 
     try:
+        image_data = request.image
+
+        # फोटो का Data URL हटाना
+        if "," in image_data:
+            image_data = image_data.split(",", 1)[1]
+
+        # Base64 फोटो को असली फाइल में बदलना
+        try:
+            image_bytes = base64.b64decode(
+                image_data,
+                validate=True
+            )
+        except (ValueError, binascii.Error):
+            return {
+                "message": "फोटो का फॉर्मेट सही नहीं है।",
+                "status": "error"
+            }
+
+        if not image_bytes:
+            return {
+                "message": "फोटो खाली है।",
+                "status": "error"
+            }
+
+        # अधिकतम 5 MB फोटो
+        if len(image_bytes) > 5 * 1024 * 1024:
+            return {
+                "message": "फोटो 5 MB से छोटी होनी चाहिए।",
+                "status": "error"
+            }
+
+        prompt = f"""
+        टॉपिक: {request.topic}
+
+        इस टॉपिक पर 30 से 60 सेकंड की
+        प्रोफेशनल हिंदी Instagram Reel की
+        Voice Over Script तैयार करो।
+
+        सिर्फ वह टेक्स्ट लिखो जिसे नैरेटर बोलेगा।
+        शुरुआत में दमदार Hook हो।
+        भाषा आसान और मनोरंजक हो।
+        सिर्फ मुख्य और जरूरी बातें बताओ।
+        अंत में छोटा Call to Action हो।
+        Scene, Hook, Intro, Outro जैसे शब्द
+        और फोटो या वीडियो दिखाने के निर्देश मत लिखो।
+        कोई शीर्षक, ब्रैकेट या नंबरिंग मत लिखो।
+        सिर्फ बोलने योग्य स्क्रिप्ट दो।
+        """
+
+        payload = {
+            "model": "openrouter/free",
+            "messages": [
+                {"role": "user", "content": prompt}
+            ]
+        }
+
+        req = urllib.request.Request(
+            "https://openrouter.ai/api/v1/chat/completions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json"
+            }
+        )
+
+        # AI Script बनाना
         def generate_script():
             with urllib.request.urlopen(
                 req, timeout=60
@@ -150,6 +136,7 @@ async def create_reel(request: ReelRequest):
 
         script = data["choices"][0]["message"]["content"]
 
+        # AI Voice Options
         voices = {
             "female": "hi-IN-SwaraNeural",
             "male": "hi-IN-MadhurNeural",
@@ -179,67 +166,39 @@ async def create_reel(request: ReelRequest):
             pitch=pitch
         )
 
-        audio = b""
+        audio = bytearray()
 
         async for chunk in voice.stream():
             if chunk["type"] == "audio":
-                audio += chunk["data"]
+                audio.extend(chunk["data"])
 
+        # फोटो, आवाज और वीडियो की Temporary Files
         with tempfile.TemporaryDirectory() as folder:
 
             audio_path = os.path.join(folder, "voice.mp3")
-            image_path = os.path.join(folder, "scene.png")
+            image_path = os.path.join(folder, "photo.jpg")
             video_path = os.path.join(folder, "reel.mp4")
 
             with open(audio_path, "wb") as file:
                 file.write(audio)
 
-            image_success = False
-
-            try:
-                await asyncio.wait_for(
-                    asyncio.to_thread(
-                        generate_image,
-                        script,
-                        request.topic,
-                        request.image_style,
-                        image_path
-                    ),
-                    timeout=120
-                )
-
-                image_success = True
-
-            except Exception as image_error:
-                print("Image error:", str(image_error))
+            # गैलरी वाली फोटो सेव करना
+            with open(image_path, "wb") as file:
+                file.write(image_bytes)
 
             ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
 
-            if image_success:
-
-                video_input = [
-                    "-loop", "1",
-                    "-i", image_path,
-                    "-i", audio_path,
-                    "-vf",
-                    "scale=1080:1920:"
-                    "force_original_aspect_ratio=increase,"
-                    "crop=1080:1920,setsar=1"
-                ]
-
-            else:
-
-                video_input = [
-                    "-f", "lavfi",
-                    "-i",
-                    "color=c=0x101020:s=1080x1920:r=24",
-                    "-i", audio_path
-                ]
-
+            # फोटो को 9:16 Reel Video में बदलना
             command = [
                 ffmpeg,
                 "-y",
-                *video_input,
+                "-loop", "1",
+                "-i", image_path,
+                "-i", audio_path,
+                "-vf",
+                "scale=1080:1920:"
+                "force_original_aspect_ratio=increase,"
+                "crop=1080:1920,setsar=1",
                 "-map", "0:v",
                 "-map", "1:a",
                 "-c:v", "libx264",
@@ -269,8 +228,20 @@ async def create_reel(request: ReelRequest):
             "message": script,
             "audio": base64.b64encode(audio).decode(),
             "video": base64.b64encode(video).decode(),
-            "image_status": image_success,
+            "image_status": True,
             "status": "success"
+        }
+
+    except subprocess.CalledProcessError as error:
+
+        print(
+            "FFmpeg error:",
+            error.stderr.decode(errors="replace")
+        )
+
+        return {
+            "message": "फोटो से वीडियो बनाने में समस्या आई। JPG या PNG फोटो चुनकर दोबारा कोशिश करें।",
+            "status": "error"
         }
 
     except Exception as error:
