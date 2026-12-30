@@ -69,9 +69,10 @@ def generate_image(script, topic, style, output_path):
     No text, no letters, no watermark.
     """
 
-    client = Client(
-        "black-forest-labs/FLUX.1-schnell"
-    )
+        client = Client(
+        "black-forest-labs/FLUX.1-schnell",
+        hf_token=os.getenv("HF_TOKEN")
+        )
 
     result = client.predict(
         prompt=image_prompt,
