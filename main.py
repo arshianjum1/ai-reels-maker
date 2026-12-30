@@ -1,5 +1,6 @@
 import os
 import re
+import io
 import json
 import base64
 import tempfile
@@ -7,13 +8,11 @@ import subprocess
 import urllib.request
 
 import imageio_ffmpeg
-
 from PIL import Image, ImageOps
 from gtts import gTTS
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-
 
 app = FastAPI()
 
@@ -29,10 +28,18 @@ class TopicRequest(BaseModel):
     topic: str
 
 
+class VoiceRequest(BaseModel):
+    text: str
+    language: str = "hi"
+    speed: str = "normal"
+
+
 class ReelRequest(BaseModel):
-    script: str
-    voice: str = "female"
-    images: list[str]
+    script: str = ""
+    images: list[str] = []
+    scenes: list[str] = []
+    language: str = "hi"
+    speed: str = "normal"
 
 
 def generate_script(topic):
@@ -43,18 +50,16 @@ def generate_script(topic):
 
     payload = {
         "model": "openrouter/free",
-        "messages": [
-            {
-                "role": "user",
-                "content": (
-                    "30 से 40 सेकंड की आकर्षक "
-                    "Hindi Instagram Reel script लिखो। "
-                    "शुरुआत दमदार Hook से करो। "
-                    "सिर्फ बोलने वाली स्क्रिप्ट दो। "
-                    "Topic: " + topic
-                )
-            }
-        ]
+        "messages": [{
+            "role": "user",
+            "content": (
+                "30 से 40 सेकंड की आकर्षक "
+                "Hindi Instagram Reel script लिखो। "
+                "शुरुआत दमदार Hook से करो। "
+                "सिर्फ बोलने वाली स्क्रिप्ट दो। "
+                "Topic: " + topic
+            )
+        }]
     }
 
     request = urllib.request.Request(
@@ -67,7 +72,9 @@ def generate_script(topic):
         method="POST"
     )
 
-    with urllib.request.urlopen(request, timeout=60) as response:
+    with urllib.request.urlopen(
+        request, timeout=60
+    ) as response:
         result = json.loads(response.read())
 
     return result["choices"][0]["message"]["content"]
@@ -77,8 +84,8 @@ def generate_script(topic):
 def home():
     return {
         "status": True,
-        "version": "FRESH-5",
-        "message": "AI Reels Maker backend is running"
+        "version": "FRESH-6",
+        "message": "AI Reels Maker is running"
     }
 
 
@@ -86,12 +93,7 @@ def home():
 def create_script(data: TopicRequest):
     try:
         if not data.topic.strip():
-            return {
-                "status": False,
-                "message": "पहले अपना टॉपिक लिखिए।"
-            }
-
-        print("FRESH-5: Generating script", flush=True)
+            raise Exception("पहले टॉपिक लिखिए।")
 
         script = generate_script(data.topic)
 
@@ -102,33 +104,27 @@ def create_script(data: TopicRequest):
         }
 
     except Exception as error:
-        print("FRESH-5: Script error", str(error), flush=True)
-
         return {
             "status": False,
             "message": str(error)
         }
 
 
-def split_script(script, number_of_scenes):
+def split_script(script, count):
     words = script.strip().split()
 
-    if not words:
-        raise Exception("स्क्रिप्ट खाली है।")
+    if len(words) < count:
+        raise Exception(
+            "स्क्रिप्ट के मुकाबले फोटो ज्यादा हैं।"
+        )
 
-    if len(words) < number_of_scenes:
-        raise Exception("स्क्रिप्ट के मुकाबले फोटो बहुत ज्यादा हैं।")
-
-    scenes = []
-    total = len(words)
-
-    for i in range(number_of_scenes):
-        start = i * total // number_of_scenes
-        end = (i + 1) * total // number_of_scenes
-
-        scenes.append(" ".join(words[start:end]))
-
-    return scenes
+    return [
+        " ".join(
+            words[i * len(words) // count:
+                  (i + 1) * len(words) // count]
+        )
+        for i in range(count)
+    ]
 
 
 def prepare_image(image_data, output_path):
@@ -137,17 +133,13 @@ def prepare_image(image_data, output_path):
 
     image_bytes = base64.b64decode(image_data)
 
-    with Image.open(
-        __import__("io").BytesIO(image_bytes)
-    ) as image:
+    with Image.open(io.BytesIO(image_bytes)) as image:
         image = ImageOps.exif_transpose(image)
         image = image.convert("RGB")
         image.thumbnail((480, 854))
 
         background = Image.new(
-            "RGB",
-            (480, 854),
-            "black"
+            "RGB", (480, 854), "black"
         )
 
         x = (480 - image.width) // 2
@@ -156,19 +148,61 @@ def prepare_image(image_data, output_path):
         background.paste(image, (x, y))
 
         background.save(
-            output_path,
-            "JPEG",
-            quality=80
+            output_path, "JPEG", quality=80
         )
 
 
-def generate_voice(script, output_path):
+def generate_voice(
+    text, output_path,
+    language="hi", speed="normal"
+):
+    if language not in ["hi", "en"]:
+        raise Exception("Language सही नहीं है।")
+
+    if speed not in ["normal", "slow"]:
+        raise Exception("Speed सही नहीं है।")
+
     gTTS(
-        text=script,
-        lang="hi",
-        slow=False,
+        text=text,
+        lang=language,
+        slow=(speed == "slow"),
         timeout=30
     ).save(output_path)
+
+
+@app.post("/preview-voice")
+def preview_voice(data: VoiceRequest):
+    try:
+        if not data.text.strip():
+            raise Exception("पहले Scene की स्क्रिप्ट लिखें।")
+
+        with tempfile.TemporaryDirectory() as temp:
+            audio_path = os.path.join(
+                temp, "preview.mp3"
+            )
+
+            generate_voice(
+                data.text,
+                audio_path,
+                data.language,
+                data.speed
+            )
+
+            with open(audio_path, "rb") as file:
+                audio = base64.b64encode(
+                    file.read()
+                ).decode()
+
+            return {
+                "status": True,
+                "audio": "data:audio/mpeg;base64," + audio
+            }
+
+    except Exception as error:
+        return {
+            "status": False,
+            "message": str(error)
+        }
 
 
 def get_duration(audio_path):
@@ -191,43 +225,35 @@ def get_duration(audio_path):
         raise Exception("Audio duration नहीं मिली।")
 
     hours, minutes, seconds = map(
-        float,
-        match.groups()
+        float, match.groups()
     )
 
     return hours * 3600 + minutes * 60 + seconds
 
 
-def create_scene_video(image_path, audio_path, video_path):
+def create_scene_video(
+    image_path, audio_path, video_path
+):
     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
     duration = get_duration(audio_path)
 
     command = [
-        ffmpeg,
-        "-y",
-
+        ffmpeg, "-y",
         "-loop", "1",
         "-framerate", "12",
         "-i", image_path,
-
         "-i", audio_path,
-
         "-t", str(duration),
-
         "-vf", "setsar=1,format=yuv420p",
-
         "-c:v", "libx264",
         "-preset", "ultrafast",
         "-crf", "30",
         "-threads", "2",
-
         "-c:a", "aac",
         "-b:a", "96k",
-
         "-r", "12",
         "-shortest",
         "-movflags", "+faststart",
-
         video_path
     ]
 
@@ -240,13 +266,14 @@ def create_scene_video(image_path, audio_path, video_path):
 
     if result.returncode != 0:
         raise Exception(
-            result.stderr.decode(errors="replace")[-2000:]
+            result.stderr.decode(
+                errors="replace"
+            )[-2000:]
         )
 
 
 def join_scenes(scene_paths, output_path, temp):
     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
-
     list_path = os.path.join(temp, "scenes.txt")
 
     with open(list_path, "w") as file:
@@ -254,8 +281,7 @@ def join_scenes(scene_paths, output_path, temp):
             file.write("file '" + path + "'\n")
 
     command = [
-        ffmpeg,
-        "-y",
+        ffmpeg, "-y",
         "-f", "concat",
         "-safe", "0",
         "-i", list_path,
@@ -273,44 +299,53 @@ def join_scenes(scene_paths, output_path, temp):
 
     if result.returncode != 0:
         raise Exception(
-            result.stderr.decode(errors="replace")[-2000:]
+            result.stderr.decode(
+                errors="replace"
+            )[-2000:]
         )
 
 
 @app.post("/create-reel")
 def create_reel(data: ReelRequest):
     try:
-        if not data.script.strip():
-            return {
-                "status": False,
-                "message": "पहले स्क्रिप्ट जनरेट कीजिए।"
-            }
-
         if not data.images:
-            return {
-                "status": False,
-                "message": "पहले फोटो चुनिए।"
-            }
+            raise Exception("पहले फोटो चुनिए।")
 
         if len(data.images) > 20:
-            return {
-                "status": False,
-                "message": "अधिकतम 20 फोटो चुन सकते हैं।"
-            }
-
-        with tempfile.TemporaryDirectory() as temp:
-            scenes = split_script(
-                data.script,
-                len(data.images)
+            raise Exception(
+                "अधिकतम 20 फोटो चुन सकते हैं।"
             )
 
+        if data.scenes:
+            if len(data.scenes) != len(data.images):
+                raise Exception(
+                    "हर फोटो के लिए एक स्क्रिप्ट चाहिए।"
+                )
+
+            scenes = [
+                scene.strip() for scene in data.scenes
+            ]
+
+            if any(not scene for scene in scenes):
+                raise Exception(
+                    "किसी Scene की स्क्रिप्ट खाली है।"
+                )
+        else:
+            if not data.script.strip():
+                raise Exception("पहले स्क्रिप्ट लिखिए।")
+
+            scenes = split_script(
+                data.script, len(data.images)
+            )
+
+        with tempfile.TemporaryDirectory() as temp:
             scene_videos = []
 
             for index, (scene_text, image_data) in enumerate(
                 zip(scenes, data.images)
             ):
                 print(
-                    f"FRESH-5: Creating scene {index + 1}",
+                    f"FRESH-6: Scene {index + 1}",
                     flush=True
                 )
 
@@ -328,7 +363,12 @@ def create_reel(data: ReelRequest):
 
                 prepare_image(image_data, image_path)
 
-                generate_voice(scene_text, audio_path)
+                generate_voice(
+                    scene_text,
+                    audio_path,
+                    data.language,
+                    data.speed
+                )
 
                 create_scene_video(
                     image_path,
@@ -337,8 +377,6 @@ def create_reel(data: ReelRequest):
                 )
 
                 scene_videos.append(video_path)
-
-            print("FRESH-5: Joining scenes", flush=True)
 
             final_video = os.path.join(
                 temp, "final_reel.mp4"
@@ -363,7 +401,7 @@ def create_reel(data: ReelRequest):
             }
 
     except Exception as error:
-        print("FRESH-5: Reel error", repr(error), flush=True)
+        print("FRESH-6 Error:", repr(error), flush=True)
 
         return {
             "status": False,
