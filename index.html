@@ -1,14 +1,19 @@
 <!DOCTYPE html>
 <html lang="hi">
+
 <head>
 <meta charset="UTF-8">
+
 <meta name="viewport"
 content="width=device-width, initial-scale=1.0">
 
 <title>AI Reels Maker</title>
 
 <style>
-* { box-sizing: border-box; }
+
+* {
+    box-sizing: border-box;
+}
 
 body {
     margin: 0;
@@ -39,7 +44,7 @@ label {
     margin: 15px 0 10px;
 }
 
-textarea, select {
+textarea, select, input {
     width: 100%;
     padding: 15px;
     background: #101020;
@@ -63,7 +68,26 @@ button, .download {
     font-size: 16px;
 }
 
-button:disabled { opacity: 0.5; }
+button:disabled {
+    opacity: 0.5;
+}
+
+#removeImage {
+    background: #dc2626;
+}
+
+#preview {
+    display: none;
+    width: 100%;
+    max-height: 300px;
+    object-fit: contain;
+    margin-top: 15px;
+    border-radius: 12px;
+}
+
+#removeImage {
+    display: none;
+}
 
 #result {
     white-space: pre-wrap;
@@ -79,12 +103,15 @@ video {
     max-height: 600px;
 }
 
-#output { display: none; }
+#output {
+    display: none;
+}
 
 #status {
     margin-top: 15px;
     text-align: center;
 }
+
 </style>
 </head>
 
@@ -104,20 +131,55 @@ placeholder="अपना टॉपिक लिखें"></textarea>
 <label>🎙️ आवाज चुनें</label>
 
 <select id="voice">
-<option value="female">महिला आवाज</option>
-<option value="male">पुरुष आवाज</option>
-<option value="deep_male">गहरी पुरुष आवाज</option>
+
+<option value="female">
+महिला आवाज
+</option>
+
+<option value="male">
+पुरुष आवाज
+</option>
+
+<option value="deep_male">
+गहरी पुरुष आवाज
+</option>
+
 <option value="energetic_female">
 उत्साहित महिला आवाज
 </option>
+
 </select>
 
-<button id="createBtn" onclick="createReel()">
+<label>📷 अपनी फोटो अपलोड करें</label>
+
+<input
+type="file"
+id="imageInput"
+accept="image/*"
+onchange="previewImage()">
+
+<img id="preview">
+
+<button
+id="removeImage"
+onclick="removePhoto()">
+
+🗑️ फोटो हटाएं
+
+</button>
+
+<button
+id="createBtn"
+onclick="createReel()">
+
 🚀 Create Reel
+
 </button>
 
 <div id="status">
+
 आपका AI Reels Maker तैयार है।
+
 </div>
 
 <div id="output">
@@ -132,9 +194,14 @@ placeholder="अपना टॉपिक लिखें"></textarea>
 
 <h3>🎬 आपका वीडियो</h3>
 
-<video id="video" controls playsinline></video>
+<video
+id="video"
+controls
+playsinline>
+</video>
 
-<a id="downloadVideo"
+<a
+id="downloadVideo"
 class="download"
 download="ai-reel.mp4">
 
@@ -151,6 +218,70 @@ download="ai-reel.mp4">
 
 const API_URL =
 "https://ai-reels-maker-fd2h.onrender.com";
+
+let selectedImage = null;
+
+
+// फोटो चुनने पर प्रीव्यू दिखाना
+
+function previewImage() {
+
+    const file =
+    document.getElementById("imageInput").files[0];
+
+    if (!file) {
+        return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+
+        alert("फोटो 5 MB से कम होनी चाहिए।");
+
+        removePhoto();
+
+        return;
+    }
+
+    const reader = new FileReader();
+
+    reader.onload = function() {
+
+        selectedImage = reader.result;
+
+        const preview =
+        document.getElementById("preview");
+
+        preview.src = selectedImage;
+
+        preview.style.display = "block";
+
+        document.getElementById("removeImage")
+        .style.display = "block";
+    };
+
+    reader.readAsDataURL(file);
+}
+
+
+// फोटो हटाने का फीचर
+
+function removePhoto() {
+
+    selectedImage = null;
+
+    document.getElementById("imageInput").value = "";
+
+    document.getElementById("preview").src = "";
+
+    document.getElementById("preview")
+    .style.display = "none";
+
+    document.getElementById("removeImage")
+    .style.display = "none";
+}
+
+
+// रील बनाने का फीचर
 
 async function createReel() {
 
@@ -170,7 +301,16 @@ async function createReel() {
     document.getElementById("output");
 
     if (!topic) {
+
         alert("पहले अपना टॉपिक लिखें।");
+
+        return;
+    }
+
+    if (!selectedImage) {
+
+        alert("पहले अपनी गैलरी से फोटो चुनें।");
+
         return;
     }
 
@@ -179,65 +319,86 @@ async function createReel() {
     output.style.display = "none";
 
     status.textContent =
-    "⏳ स्क्रिप्ट, आवाज और वीडियो बन रहे हैं...";
+    "⏳ आपकी फोटो से रील बन रही है...";
 
     try {
 
         const response = await fetch(
+
             API_URL + "/create-reel",
+
             {
                 method: "POST",
+
                 headers: {
                     "Content-Type": "application/json"
                 },
+
                 body: JSON.stringify({
+
                     topic: topic,
-                    voice: voice
+
+                    voice: voice,
+
+                    image: selectedImage
+
                 })
             }
         );
 
         const data = await response.json();
 
-        if (!response.ok || data.status === "error") {
+        if (!response.ok ||
+            data.status === "error") {
+
             throw new Error(
+
                 data.message || "Server Error"
             );
         }
 
         if (!data.video) {
-            throw new Error("वीडियो प्राप्त नहीं हुआ।");
+
+            throw new Error(
+                "वीडियो प्राप्त नहीं हुआ।"
+            );
         }
 
         document.getElementById("result")
         .textContent = data.message;
 
         document.getElementById("audio").src =
-        "data:audio/mpeg;base64," + data.audio;
+
+        "data:audio/mpeg;base64," +
+        data.audio;
 
         const videoURL =
-        "data:video/mp4;base64," + data.video;
 
-        document.getElementById("video").src =
-        videoURL;
+        "data:video/mp4;base64," +
+        data.video;
 
-        document.getElementById("downloadVideo").href =
-        videoURL;
+        document.getElementById("video")
+        .src = videoURL;
+
+        document.getElementById("downloadVideo")
+        .href = videoURL;
 
         output.style.display = "block";
 
         status.textContent =
-        "✅ आपका MP4 वीडियो तैयार है!";
+
+        "✅ आपकी फोटो वाला वीडियो तैयार है!";
 
     } catch (error) {
 
         status.textContent =
+
         "❌ " + error.message;
 
     } finally {
 
         button.disabled = false;
-    }
+    }.
 }
 
 </script>
