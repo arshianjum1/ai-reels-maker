@@ -3,3 +3,4 @@ uvicorn
 pydantic
 edge-tts
 imageio-ffmpeg
+gradio_client
