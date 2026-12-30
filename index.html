@@ -66,6 +66,7 @@ button, .download {
     text-align: center;
     text-decoration: none;
     font-size: 16px;
+    cursor: pointer;
 }
 
 button:disabled {
@@ -73,6 +74,7 @@ button:disabled {
 }
 
 #removeImage {
+    display: none;
     background: #dc2626;
 }
 
@@ -83,10 +85,6 @@ button:disabled {
     object-fit: contain;
     margin-top: 15px;
     border-radius: 12px;
-}
-
-#removeImage {
-    display: none;
 }
 
 #result {
@@ -110,6 +108,7 @@ video {
 #status {
     margin-top: 15px;
     text-align: center;
+    white-space: pre-wrap;
 }
 
 </style>
@@ -132,13 +131,9 @@ placeholder="अपना टॉपिक लिखें"></textarea>
 
 <select id="voice">
 
-<option value="female">
-महिला आवाज
-</option>
+<option value="female">महिला आवाज</option>
 
-<option value="male">
-पुरुष आवाज
-</option>
+<option value="male">पुरुष आवाज</option>
 
 <option value="deep_male">
 गहरी पुरुष आवाज
@@ -158,9 +153,10 @@ id="imageInput"
 accept="image/*"
 onchange="previewImage()">
 
-<img id="preview">
+<img id="preview" alt="आपकी चुनी हुई फोटो">
 
 <button
+type="button"
 id="removeImage"
 onclick="removePhoto()">
 
@@ -169,6 +165,7 @@ onclick="removePhoto()">
 </button>
 
 <button
+type="button"
 id="createBtn"
 onclick="createReel()">
 
@@ -222,20 +219,26 @@ const API_URL =
 let selectedImage = null;
 
 
-// फोटो चुनने पर प्रीव्यू दिखाना
+// फोटो चुनने का फीचर
 
 function previewImage() {
 
     const file =
     document.getElementById("imageInput").files[0];
 
+    const status =
+    document.getElementById("status");
+
     if (!file) {
         return;
     }
 
+    selectedImage = null;
+
     if (file.size > 5 * 1024 * 1024) {
 
-        alert("फोटो 5 MB से कम होनी चाहिए।");
+        status.textContent =
+        "❌ फोटो 5 MB से कम होनी चाहिए।";
 
         removePhoto();
 
@@ -257,6 +260,17 @@ function previewImage() {
 
         document.getElementById("removeImage")
         .style.display = "block";
+
+        status.textContent =
+        "✅ फोटो सफलतापूर्वक अपलोड हो गई।";
+    };
+
+    reader.onerror = function() {
+
+        status.textContent =
+        "❌ फोटो पढ़ने में समस्या आई।";
+
+        removePhoto();
     };
 
     reader.readAsDataURL(file);
@@ -302,24 +316,29 @@ async function createReel() {
 
     if (!topic) {
 
-        alert("पहले अपना टॉपिक लिखें।");
+        status.textContent =
+        "❌ पहले अपना टॉपिक लिखें।";
 
         return;
     }
 
     if (!selectedImage) {
 
-        alert("पहले अपनी गैलरी से फोटो चुनें।");
+        status.textContent =
+        "❌ पहले अपनी गैलरी से फोटो चुनें।";
 
         return;
     }
 
     button.disabled = true;
 
+    button.textContent =
+    "⏳ Generating...";
+
     output.style.display = "none";
 
     status.textContent =
-    "⏳ आपकी फोटो से रील बन रही है...";
+    "⏳ आपकी फोटो से रील बन रही है। कृपया इंतजार करें...";
 
     try {
 
@@ -393,12 +412,15 @@ async function createReel() {
 
         status.textContent =
 
-        "❌ " + error.message;
+        "❌ समस्या: " + error.message;
 
     } finally {
 
         button.disabled = false;
-    }.
+
+        button.textContent =
+        "🚀 Create Reel";
+    }
 }
 
 </script>
