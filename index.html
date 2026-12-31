@@ -33,6 +33,20 @@ textarea{
     color:yellow;
     white-space:pre-wrap;
 }
+.scene{
+    background:#25253c;
+    padding:15px;
+    margin-top:15px;
+    border-radius:10px;
+}
+.scene textarea{
+    height:120px;
+}
+.scene img{
+    width:100%;
+    margin-top:10px;
+    border-radius:8px;
+}
 </style>
 </head>
 
@@ -50,7 +64,14 @@ Generate Script
 
 <textarea id="script" placeholder="यहाँ Script आएगी"></textarea>
 
+<button type="button" onclick="createScenes()">
+Create Scenes
+</button>
+
+<div id="scenes"></div>
+
 <script>
+
 async function generateScript(){
 
     var topic=document.getElementById("topic").value.trim();
@@ -100,6 +121,95 @@ async function generateScript(){
         status.innerText="Error: "+error.message;
     }
 }
+
+function createScenes(){
+
+    var text=document.getElementById("script").value.trim();
+
+    var container=document.getElementById("scenes");
+
+    if(text===""){
+        document.getElementById("status").innerText="पहले Script बनाओ";
+        return;
+    }
+
+    if(container.children.length>0){
+        if(!confirm("पुराने Scenes हटाकर नए बनाएं?")){
+            return;
+        }
+    }
+
+    var parts=text.match(/[^।.!?\n]+[।.!?]?/g) || [text];
+
+    container.innerHTML="";
+
+    var count=0;
+
+    parts.forEach(function(part){
+
+        part=part.trim();
+
+        if(!part)return;
+
+        count++;
+
+        var card=document.createElement("div");
+
+        card.className="scene";
+
+        var title=document.createElement("h3");
+
+        title.innerText="Scene "+count;
+
+        var sceneText=document.createElement("textarea");
+
+        sceneText.value=part;
+
+        var photo=document.createElement("input");
+
+        photo.type="file";
+
+        photo.accept="image/*";
+
+        var preview=document.createElement("img");
+
+        preview.style.display="none";
+
+        photo.onchange=function(){
+
+            var file=photo.files[0];
+
+            if(!file)return;
+
+            var reader=new FileReader();
+
+            reader.onload=function(){
+
+                card.dataset.image=reader.result;
+
+                preview.src=reader.result;
+
+                preview.style.display="block";
+            };
+
+            reader.readAsDataURL(file);
+        };
+
+        card.appendChild(title);
+
+        card.appendChild(sceneText);
+
+        card.appendChild(photo);
+
+        card.appendChild(preview);
+
+        container.appendChild(card);
+    });
+
+    document.getElementById("status").innerText=
+        count+" Scenes तैयार हैं। अब हर Scene में फोटो लगाओ।";
+}
+
 </script>
 
 </body>
