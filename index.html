@@ -1,296 +1,108 @@
 <!DOCTYPE html>
-<html lang="hi">
+<html>
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
 <title>AI Reels Maker</title>
 
 <style>
-* { box-sizing: border-box; }
-
-body {
-    background: #101020;
-    color: white;
-    font-family: Arial, sans-serif;
-    max-width: 600px;
-    margin: auto;
-    padding: 16px;
+body{
+    background:#121225;
+    color:white;
+    font-family:Arial;
+    padding:20px;
 }
 
-h1 { text-align: center; }
-
-section {
-    background: #1c1c32;
-    padding: 16px;
-    border-radius: 14px;
-    margin: 15px 0;
+input,textarea,button{
+    width:100%;
+    padding:12px;
+    margin-top:10px;
+    font-size:17px;
+    box-sizing:border-box;
+    border-radius:8px;
 }
 
-input, textarea, button, select {
-    width: 100%;
-    padding: 13px;
-    margin-top: 10px;
-    border-radius: 9px;
-    font-size: 16px;
+button{
+    background:purple;
+    color:white;
+    border:none;
 }
 
-textarea {
-    min-height: 120px;
-    resize: vertical;
+textarea{
+    height:300px;
 }
 
-button {
-    background: #7857ff;
-    color: white;
-    border: none;
-    font-weight: bold;
-    cursor: pointer;
-}
-
-button:disabled {
-    opacity: 0.6;
-}
-
-#reelButton {
-    background: #159b70;
-}
-
-#previewContainer {
-    display: grid;
-    gap: 15px;
-    margin-top: 15px;
-}
-
-.scene {
-    background: #292942;
-    padding: 12px;
-    border-radius: 12px;
-}
-
-.scene img {
-    width: 100%;
-    height: 220px;
-    object-fit: contain;
-    background: black;
-    border-radius: 8px;
-}
-
-.controls {
-    display: flex;
-    gap: 8px;
-}
-
-.controls button {
-    flex: 1;
-    font-size: 14px;
-}
-
-.remove {
-    background: #b83d50;
-}
-
-.voiceButton {
-    background: #1676d2;
-}
-
-#status {
-    white-space: pre-wrap;
-    line-height: 1.5;
-    background: #292942;
-    padding: 12px;
-    border-radius: 10px;
-}
-
-video {
-    width: 100%;
-}
-
-#download {
-    color: #7effc0;
-    display: block;
-    margin-top: 15px;
-}
-
-[hidden] {
-    display: none !important;
+#status{
+    margin-top:15px;
+    color:yellow;
 }
 </style>
 </head>
 
 <body>
 
-<h1>🎬 AI Reels Maker</h1>
+<h1>AI Reels Maker</h1>
 
-<section>
-    <h3>Step 1: टॉपिक लिखें</h3>
+<input id="topic" placeholder="Topic लिखो">
 
-    <input
-        id="topic"
-        type="text"
-        placeholder="जैसे: मोबाइल फोन के 5 रहस्य">
+<button onclick="generateScript()">
+Generate Script
+</button>
 
-    <button id="scriptButton" type="button">
-        ✍️ Generate Script
-    </button>
+<p id="status">Website Ready</p>
 
-    <p>स्क्रिप्ट यहाँ आएगी। आप इसे एडिट कर सकते हैं।</p>
-
-    <textarea
-        id="script"
-        placeholder="यहाँ स्क्रिप्ट दिखाई देगी..."></textarea>
-</section>
-
-<section>
-    <h3>Step 2: Scene की फोटो चुनें</h3>
-
-    <input
-        type="file"
-        id="photo"
-        accept="image/jpeg,image/png,image/webp"
-        multiple>
-
-    <p id="photoCount">
-        अभी कोई फोटो नहीं चुनी गई।
-    </p>
-
-    <div id="previewContainer"></div>
-</section>
-
-<section>
-    <h3>Step 3: Voice Setup 🎙️</h3>
-
-    <label>आवाज़ की भाषा</label>
-
-    <select id="language">
-        <option value="hi">हिंदी</option>
-        <option value="en">English</option>
-    </select>
-
-    <label>बोलने की स्पीड</label>
-
-    <select id="speed">
-        <option value="normal">Normal</option>
-        <option value="slow">Slow</option>
-    </select>
-</section>
-
-<section>
-    <h3>Step 4: रील बनाएँ</h3>
-
-    <button id="reelButton" type="button">
-        🎥 Generate Reel
-    </button>
-</section>
-
-<p id="status" role="status">
-    वेबसाइट तैयार है।
-</p>
-
-<video id="video" controls hidden></video>
-
-<a id="download" hidden>
-    ⬇️ Download Video
-</a>
+<textarea id="script"
+placeholder="यहाँ Script आएगी"></textarea>
 
 <script>
-const API = "https://ai-reels-maker-fd2h.onrender.com";
 
-const topic = document.getElementById("topic");
-const script = document.getElementById("script");
-const photo = document.getElementById("photo");
-const language = document.getElementById("language");
-const speed = document.getElementById("speed");
+async function generateScript(){
 
-const scriptButton = document.getElementById("scriptButton");
-const reelButton = document.getElementById("reelButton");
-const statusBox = document.getElementById("status");
-const video = document.getElementById("video");
-const download = document.getElementById("download");
-const previewContainer = document.getElementById("previewContainer");
-const photoCount = document.getElementById("photoCount");
+    let topic=document.getElementById("topic").value;
+    let status=document.getElementById("status");
 
-let scenes = [];
-let currentAudio = null;
+    if(topic.trim()===""){
+        status.innerText="पहले Topic लिखो";
+        return;
+    }
 
-function message(text) {
-    statusBox.textContent = text;
-}
+    status.innerText="Script बन रही है...";
 
-async function requestAPI(path, body) {
-    let response;
+    try{
 
-    try {
-        response = await fetch(API + path, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
+        let response=await fetch(
+        "https://ai-reels-maker-fd2h.onrender.com/generate-script",
+        {
+            method:"POST",
+            headers:{
+                "Content-Type":"application/json"
             },
-            body: JSON.stringify(body)
+            body:JSON.stringify({
+                topic:topic
+            })
         });
-    } catch (error) {
-        throw new Error(
-            "Backend से कनेक्शन नहीं हुआ। Render जाँचें।"
-        );
+
+        let data=await response.json();
+
+        if(!response.ok){
+            throw new Error(
+                data.detail || data.message || "Server Error"
+            );
+        }
+
+        document.getElementById("script").value=data.script;
+
+        status.innerText="Script तैयार हो गई";
+
+    }catch(error){
+
+        status.innerText="Error: "+error.message;
+
     }
-
-    let data;
-
-    try {
-        data = await response.json();
-    } catch (error) {
-        throw new Error(
-            "Backend से गलत जवाब मिला। HTTP " + response.status
-        );
-    }
-
-    if (!response.ok || data.status !== true) {
-        throw new Error(
-            data.message || "Backend Error: " + response.status
-        );
-    }
-
-    return data;
 }
 
-function splitScript(text, count) {
-    if (!text.trim() || count < 1) return [];
+</script>
 
-    const words = text.trim().split(/\s+/);
-
-    return Array.from({ length: count }, (_, i) => {
-        const start = Math.floor(i * words.length / count);
-        const end = Math.floor((i + 1) * words.length / count);
-
-        return words.slice(start, end).join(" ");
-    });
-}
-
-function fillScenes() {
-    const parts = splitScript(
-        script.value,
-        scenes.length
-    );
-
-    scenes.forEach((scene, index) => {
-        scene.text = parts[index] || "";
-    });
-
-    renderScenes();
-}
-
-function renderScenes() {
-    previewContainer.innerHTML = "";
-
-    photoCount.textContent = scenes.length
-        ? scenes.length + " फोटो चुनी गई हैं।"
-        : "अभी कोई फोटो नहीं चुनी गई।";
-
-    scenes.forEach((scene, index) => {
-        const card = document.createElement("div");
-        card.className = "scene";
-
-        const heading = document.createElement("h4");
-        heading.textContent = "Scene " + (index + 1);
-
-        const img = document.createElement("img");
-        img.src =
+</body>
+</html>
