@@ -1,20 +1,18 @@
 import os
-import re
-import io
-import json
+import uuid
 import base64
 import asyncio
 import tempfile
 import subprocess
-import urllib.request
-
+import requests
 import edge_tts
 import imageio_ffmpeg
 
-from PIL import Image, ImageOps
+from PIL import Image
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
 
 
 app = FastAPI()
@@ -22,593 +20,412 @@ app = FastAPI()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
+    allow_credentials=True,
     allow_methods=["*"],
-    allow_headers=["*"]
+    allow_headers=["*"],
 )
 
+VERSION = "FRESH-9-FIX"
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
 
+OPENROUTER_KEY = os.getenv("OPENROUTER_API_KEY", "")
+MODEL = os.getenv(
+    "OPENROUTER_MODEL",
+    "openai/gpt-4o-mini"
+)
 
-class TopicRequest(BaseModel):
-    topic: str
 
-
-class VoiceRequest(BaseModel):
-    text: str
-    lang: str = "hi"
-    slow: bool = False
-    voice: str = "heavy"
+class ScriptRequest(BaseModel):
+    topic: str = ""
+    language: str = "Hindi"
+    duration: int = 30
 
 
 class ReelRequest(BaseModel):
-    script: str = ""
-    images: list[str]
-    scene_texts: list[str] | None = None
-    lang: str = "hi"
-    slow: bool = False
-    voice: str = "heavy"
-    effects: list[str] = Field(default_factory=list)
-    music: str | None = None
+    scenes: list[str] = []
+    images: list[str] = []
+    language: str = "hi"
+    speed: float = 1.0
+    voice: str = "normal"
+    effects: list[str] = []
+    music: str = ""
     music_volume: float = 0.15
 
 
-# ==============================
-# HOME
-# ==============================
-
-@app.get("/")
-def home():
-    return {
-        "status": True,
-        "version": "FRESH-9-FIXED",
-        "message": "AI Reels Maker backend running"
-    }
-
-
-# ==============================
-# AI SCRIPT GENERATOR
-# ==============================
-
-def generate_script(topic):
-
-    key = os.getenv("OPENROUTER_API_KEY")
-
-    if not key:
-        raise Exception(
-            "Render में OPENROUTER_API_KEY नहीं मिला।"
-        )
-
-    payload = {
-        "model": "openrouter/free",
-        "messages": [{
-            "role": "user",
-            "content": (
-                "30 से 40 सेकंड की आकर्षक Hindi "
-                "Instagram Reel script लिखो। "
-                "शुरुआत दमदार Hook से करो। "
-                "सिर्फ बोलने वाली स्क्रिप्ट दो। "
-                "Topic: " + topic
-            )
-        }]
-    }
-
-    req = urllib.request.Request(
-        "https://openrouter.ai/api/v1/chat/completions",
-        data=json.dumps(payload).encode(),
-        headers={
-            "Authorization": f"Bearer {key}",
-            "Content-Type": "application/json"
-        },
-        method="POST"
+def run(cmd):
+    result = subprocess.run(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True
     )
 
-    with urllib.request.urlopen(
-        req,
-        timeout=60
-    ) as response:
-
-        result = json.loads(response.read())
-
-    return result["choices"][0]["message"]["content"]
+    if result.returncode != 0:
+        raise Exception(result.stderr[-3000:])
 
 
-@app.post("/generate-script")
-def create_script(data: TopicRequest):
-
-    try:
-
-        if not data.topic.strip():
-            raise Exception("पहले टॉपिक लिखें।")
-
-        script = generate_script(data.topic)
-
-        return {
-            "status": True,
-            "script": script,
-            "message": script
-        }
-
-    except Exception as e:
-
-        print("SCRIPT ERROR:", str(e), flush=True)
-
-        return {
-            "status": False,
-            "message": str(e)
-        }
-
-
-# ==============================
-# SCRIPT SPLIT
-# ==============================
-
-def split_script(script, n):
-
-    words = script.strip().split()
-
-    if len(words) < n:
-        raise Exception(
-            "स्क्रिप्ट के मुकाबले फोटो ज्यादा हैं।"
-        )
-
-    return [
-        " ".join(
-            words[
-                i * len(words) // n:
-                (i + 1) * len(words) // n
-            ]
-        )
-        for i in range(n)
-    ]
-
-
-# ==============================
-# MALE AI VOICE
-# ==============================
-
-async def make_voice(
-    text,
-    path,
-    lang,
-    slow,
-    voice_type
-):
-
-    voices = {
-        "hi": "hi-IN-MadhurNeural",
-        "en": "en-IN-PrabhatNeural"
-    }
-
-    pitches = {
-        "deep": "-12Hz",
-        "heavy": "-6Hz",
-        "normal": "+0Hz",
-        "thin": "+8Hz"
-    }
-
-    if lang not in voices:
-        raise Exception("भाषा सही नहीं है।")
-
-    pitch = pitches.get(
-        voice_type,
-        "-6Hz"
-    )
-
-    last_error = None
-
-    # Voice बनाने की तीन कोशिशें
-    for attempt in range(3):
-
-        try:
-
-            if os.path.exists(path):
-                os.remove(path)
-
-            communicate = edge_tts.Communicate(
-                text,
-                voices[lang],
-                rate="-20%" if slow else "+0%",
-                pitch=pitch
-            )
-
-            await communicate.save(path)
-
-            if os.path.exists(path) and os.path.getsize(path) > 0:
-                return
-
-            raise Exception("Voice खाली मिली।")
-
-        except Exception as e:
-
-            last_error = e
-
-            if attempt < 2:
-                await asyncio.sleep(2)
-
-    raise Exception(
-        "AI Voice सर्विस ने जवाब नहीं दिया। "
-        "कुछ देर बाद दोबारा कोशिश करें। "
-        + str(last_error)
-    )
-
-
-def voice(text, path, lang, slow, voice_type):
-
-    asyncio.run(
-        make_voice(
-            text,
-            path,
-            lang,
-            slow,
-            voice_type
-        )
-    )
-
-
-# ==============================
-# VOICE PREVIEW
-# ==============================
-
-@app.post("/preview-voice")
-def preview(data: VoiceRequest):
-
-    try:
-
-        if not data.text.strip():
-            raise Exception(
-                "पहले Scene की स्क्रिप्ट लिखें।"
-            )
-
-        with tempfile.TemporaryDirectory() as temp:
-
-            path = os.path.join(
-                temp,
-                "voice.mp3"
-            )
-
-            voice(
-                data.text,
-                path,
-                data.lang,
-                data.slow,
-                data.voice
-            )
-
-            with open(path, "rb") as f:
-                audio = base64.b64encode(
-                    f.read()
-                ).decode()
-
-        return {
-            "status": True,
-            "audio": "data:audio/mpeg;base64," + audio
-        }
-
-    except Exception as e:
-
-        print("VOICE ERROR:", str(e), flush=True)
-
-        return {
-            "status": False,
-            "message": str(e)
-        }
-
-
-# ==============================
-# IMAGE PREPARATION
-# ==============================
-
-def prepare_image(data, path):
-
+def decode_data(data):
     if "," in data:
         data = data.split(",", 1)[1]
 
-    with Image.open(
-        io.BytesIO(base64.b64decode(data))
-    ) as im:
+    return base64.b64decode(data)
 
-        im = ImageOps.exif_transpose(im).convert("RGB")
 
-        im.thumbnail((480, 854))
+def save_data(data, path):
+    with open(path, "wb") as f:
+        f.write(decode_data(data))
 
-        bg = Image.new(
+
+def get_voice(language):
+    if str(language).lower() in ["hi", "hindi", "hin", "hindi india"]:
+        return "hi-IN-MadhurNeural"
+
+    return "en-IN-PrabhatNeural"
+
+
+def get_pitch(voice):
+    voice = str(voice).lower()
+
+    if voice in ["heavy", "deep"]:
+        return "-20Hz"
+
+    if voice in ["thin", "light"]:
+        return "+15Hz"
+
+    return "+0Hz"
+
+
+def get_rate(speed):
+    try:
+        value = int((float(speed) - 1) * 100)
+        value = max(-40, min(60, value))
+        return f"{value:+d}%"
+    except:
+        return "+0%"
+
+
+async def make_voice(text, output, language, speed, voice):
+    communicator = edge_tts.Communicate(
+        text=str(text),
+        voice=get_voice(language),
+        rate=get_rate(speed),
+        pitch=get_pitch(voice)
+    )
+
+    await communicator.save(output)
+
+
+def prepare_image(data, output):
+    original = output + ".source"
+
+    save_data(data, original)
+
+    with Image.open(original) as img:
+        img = img.convert("RGB")
+        img.thumbnail((480, 854))
+
+        background = Image.new(
             "RGB",
             (480, 854),
             "black"
         )
 
-        bg.paste(
-            im,
-            (
-                (480 - im.width) // 2,
-                (854 - im.height) // 2
-            )
-        )
+        x = (480 - img.width) // 2
+        y = (854 - img.height) // 2
 
-        bg.save(
-            path,
-            "JPEG",
-            quality=80
-        )
+        background.paste(img, (x, y))
+        background.save(output, "JPEG")
 
 
-# ==============================
-# FFMPEG HELPER
-# ==============================
+def create_scene(image, audio, output, effect):
+    effect = str(effect).lower()
 
-def run(cmd):
-
-    p = subprocess.run(
-        cmd,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        timeout=240
-    )
-
-    if p.returncode != 0:
-
-        raise Exception(
-            p.stderr.decode(
-                errors="replace"
-            )[-3000:]
-        )
-
-
-def duration(path):
-
-    p = subprocess.run(
-        [FFMPEG, "-i", path],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        timeout=30
-    )
-
-    match = re.search(
-        r"Duration: (\d+):(\d+):(\d+(?:\.\d+)?)",
-        p.stderr
-    )
-
-    if not match:
-        raise Exception("Audio duration नहीं मिली।")
-
-    h, m, s = map(float, match.groups())
-
-    return h * 3600 + m * 60 + s
-
-
-# ==============================
-# PHOTO ANIMATION
-# ==============================
-
-def create_scene(
-    image_path,
-    audio_path,
-    output_path,
-    effect
-):
-
-    seconds = duration(audio_path)
-
-    frames = max(1, round(seconds * 25))
-
-    if effect == "zoom":
-
-        video_filter = (
-            "zoompan="
-            "z='min(zoom+0.0015,1.5)':"
-            "x='iw/2-iw/zoom/2':"
-            "y='ih/2-ih/zoom/2':"
-            f"d={frames}:s=480x854:fps=25"
-        )
-
-    elif effect == "zoomout":
-
-        video_filter = (
-            "zoompan="
-            "z='if(eq(on,1),1.5,max(1,zoom-0.0015))':"
-            "x='iw/2-iw/zoom/2':"
-            "y='ih/2-ih/zoom/2':"
-            f"d={frames}:s=480x854:fps=25"
-        )
-
-    elif effect == "fade":
-
-        video_filter = (
+    filters = {
+        "none": (
             "scale=480:854,"
-            "fade=t=in:st=0:d=0.8"
+            "setsar=1"
+        ),
+
+        "zoom": (
+            "scale=960:1708,"
+            "zoompan=z='min(zoom+0.0015,1.20)':"
+            "x='iw/2-iw/zoom/2':"
+            "y='ih/2-ih/zoom/2':"
+            "d=1:s=480x854:fps=25,"
+            "setsar=1"
+        ),
+
+        "zoomout": (
+            "scale=960:1708,"
+            "zoompan=z='if(eq(on,0),1.20,max(1.0,zoom-0.0015))':"
+            "x='iw/2-iw/zoom/2':"
+            "y='ih/2-ih/zoom/2':"
+            "d=1:s=480x854:fps=25,"
+            "setsar=1"
+        ),
+
+        "fade": (
+            "scale=480:854,"
+            "fade=t=in:st=0:d=0.5,"
+            "setsar=1"
         )
+    }
 
-    else:
-
-        video_filter = "scale=480:854"
+    vf = filters.get(effect, filters["none"])
 
     run([
         FFMPEG,
         "-y",
-
         "-loop", "1",
-        "-i", image_path,
-
-        "-i", audio_path,
-
-        "-vf", video_filter,
-
-        "-t", str(seconds),
-
-        "-r", "25",
-
+        "-framerate", "25",
+        "-i", image,
+        "-i", audio,
+        "-vf", vf,
         "-c:v", "libx264",
         "-preset", "ultrafast",
         "-pix_fmt", "yuv420p",
-
         "-c:a", "aac",
         "-b:a", "128k",
-
-        output_path
+        "-ar", "44100",
+        "-ac", "2",
+        "-shortest",
+        output
     ])
 
 
-# ==============================
-# BACKGROUND MUSIC MIXER
-# ==============================
+def add_background_music(video, music_data, volume, folder):
+    music_file = os.path.join(folder, "music.audio")
+    output = os.path.join(folder, "music_reel.mp4")
 
-def add_background_music(
-    video_path,
-    music_path,
-    output_path,
-    volume
-):
+    save_data(music_data, music_file)
 
-    seconds = duration(video_path)
-
-    volume = max(
-        0.0,
-        min(1.0, float(volume))
-    )
-
-    fade_start = max(0, seconds - 1)
-
-    audio_filter = (
-        "[0:a]"
-        "aformat=sample_rates=44100:"
-        "channel_layouts=stereo,"
-        "apad[voice];"
-
-        "[1:a]"
-        "aformat=sample_rates=44100:"
-        "channel_layouts=stereo,"
-        f"volume={volume},"
-        f"atrim=duration={seconds},"
-        f"afade=t=out:st={fade_start}:d=1,"
-        "apad[music];"
-
-        "[voice][music]"
-        "amix=inputs=2:duration=first:"
-        "dropout_transition=0:normalize=0,"
-        "alimiter=limit=0.95[mixed]"
-    )
+    volume = max(0.0, min(1.0, float(volume)))
 
     run([
         FFMPEG,
         "-y",
-
-        "-i", video_path,
-
+        "-i", video,
         "-stream_loop", "-1",
-        "-i", music_path,
-
-        "-filter_complex", audio_filter,
-
+        "-i", music_file,
+        "-filter_complex",
+        (
+            "[0:a]aformat=sample_rates=44100:"
+            "channel_layouts=stereo[voice];"
+            f"[1:a]volume={volume},"
+            "aformat=sample_rates=44100:"
+            "channel_layouts=stereo[music];"
+            "[voice][music]amix="
+            "inputs=2:duration=first:"
+            "dropout_transition=0:"
+            "normalize=0,"
+            "alimiter=limit=0.95[aout]"
+        ),
         "-map", "0:v:0",
-        "-map", "[mixed]",
-
+        "-map", "[aout]",
         "-c:v", "copy",
-
         "-c:a", "aac",
         "-b:a", "192k",
-
-        "-t", str(seconds),
-
+        "-ar", "44100",
+        "-ac", "2",
         "-movflags", "+faststart",
-
-        output_path
+        output
     ])
 
-    if not os.path.exists(output_path):
-        raise Exception("Music mix नहीं हुआ।")
-
-    if os.path.getsize(output_path) == 0:
-        raise Exception("Final video खाली है।")
+    return output
 
 
-# ==============================
-# CREATE REEL
-# ==============================
+@app.get("/")
+def home():
+    return {
+        "status": "online",
+        "version": VERSION
+    }
 
-@app.post("/create-reel")
-def create_reel(data: ReelRequest):
+
+@app.get("/health")
+def health():
+    return {
+        "status": "ok",
+        "version": VERSION
+    }
+
+
+@app.post("/generate-script")
+def generate_script(data: ScriptRequest):
+    if not OPENROUTER_KEY:
+        return {
+            "success": False,
+            "error": "OPENROUTER_API_KEY missing"
+        }
+
+    prompt = f"""
+Write an original, engaging short video script.
+
+Topic: {data.topic}
+Language: {data.language}
+Duration: about {data.duration} seconds.
+
+Use a powerful hook in the first 3 seconds.
+Keep the script natural and easy to speak.
+Do not include headings, numbering or instructions.
+"""
 
     try:
+        response = requests.post(
+            "https://openrouter.ai/api/v1/chat/completions",
+            headers={
+                "Authorization": f"Bearer {OPENROUTER_KEY}",
+                "Content-Type": "application/json"
+            },
+            json={
+                "model": MODEL,
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": prompt
+                    }
+                ]
+            },
+            timeout=90
+        )
 
-        if not data.images:
-            raise Exception("पहले फोटो चुनें।")
+        response.raise_for_status()
 
-        if len(data.images) > 20:
-            raise Exception(
-                "अधिकतम 20 फोटो चुनें।"
+        script = response.json()["choices"][0]["message"]["content"]
+
+        return {
+            "success": True,
+            "script": script
+        }
+
+    except Exception as e:
+        print("SCRIPT ERROR:", str(e))
+
+        return {
+            "success": False,
+            "error": str(e)
+        }
+
+
+@app.post("/preview-voice")
+async def preview_voice(data: ReelRequest):
+    try:
+        if not data.scenes:
+            return {"success": False, "error": "Text missing"}
+
+        folder = tempfile.mkdtemp()
+        audio = os.path.join(folder, "preview.mp3")
+
+        await make_voice(
+            data.scenes[0],
+            audio,
+            data.language,
+            data.speed,
+            data.voice
+        )
+
+        return FileResponse(
+            audio,
+            media_type="audio/mpeg"
+        )
+
+    except Exception as e:
+        print("VOICE ERROR:", str(e))
+
+        return {
+            "success": False,
+            "error": str(e)
+        }
+
+
+@app.post("/create-reel")
+async def create_reel(data: ReelRequest):
+    try:
+        if not data.scenes:
+            raise Exception("Scenes missing")
+
+        if len(data.scenes) != len(data.images):
+            raise Exception("Scenes and images count mismatch")
+
+        folder = tempfile.mkdtemp()
+        videos = []
+
+        for i, scene in enumerate(data.scenes):
+            image = os.path.join(folder, f"image_{i}.jpg")
+            audio = os.path.join(folder, f"voice_{i}.mp3")
+            video = os.path.join(folder, f"scene_{i}.mp4")
+
+            prepare_image(data.images[i], image)
+
+            await make_voice(
+                scene,
+                audio,
+                data.language,
+                data.speed,
+                data.voice
             )
 
-        if data.scene_texts:
-
-            if len(data.scene_texts) != len(data.images):
-                raise Exception(
-                    "फोटो और Scene Script की संख्या अलग है।"
-                )
-
-            texts = data.scene_texts
-
-        else:
-
-            texts = split_script(
-                data.script,
-                len(data.images)
+            effect = (
+                data.effects[i]
+                if i < len(data.effects)
+                else "none"
             )
 
-        if any(not t.strip() for t in texts):
-            raise Exception(
-                "हर Scene की स्क्रिप्ट लिखें।"
+            create_scene(
+                image,
+                audio,
+                video,
+                effect
             )
 
-        with tempfile.TemporaryDirectory() as temp:
+            videos.append(video)
 
-            scene_paths = []
+        list_file = os.path.join(folder, "list.txt")
 
-            for i, image in enumerate(data.images):
+        with open(list_file, "w") as f:
+            for video in videos:
+                f.write(f"file '{video}'\n")
 
-                image_path = os.path.join(
-                    temp,
-                    f"image_{i}.jpg"
-                )
+        final_video = os.path.join(folder, "final.mp4")
 
-                audio_path = os.path.join(
-                    temp,
-                    f"voice_{i}.mp3"
-                )
+        run([
+            FFMPEG,
+            "-y",
+            "-f", "concat",
+            "-safe", "0",
+            "-i", list_file,
+            "-c", "copy",
+            final_video
+        ])
 
-                scene_path = os.path.join(
-                    temp,
-                    f"scene_{i}.mp4"
-                )
+        if data.music:
+            final_video = add_background_music(
+                final_video,
+                data.music,
+                data.music_volume,
+                folder
+            )
 
-                prepare_image(
-                    image,
-                    image_path
-                )
+        return FileResponse(
+            final_video,
+            media_type="video/mp4",
+            filename="AI_Reel.mp4"
+        )
 
-                voice(
-                    texts[i],
-                    audio_path,
-                    data.lang,
-                    data.slow,
-                    data.voice
-                )
+    except Exception as e:
+        print(f"{VERSION} ERROR:", str(e))
 
-                effect = (
-                    data.effects[i]
-                    if i < len(data.effects)
-                    else "none"
-                )
+        return {
+            "success": False,
+            "error": str(e)
+        }
 
-                create_scene(
-                    image_path,
-                    audio_path,
-                    scene_path,
-                    effect
-                )
 
-                scene_paths.append(scene_path)
+if __name__ == "__main__":
+    import uvicorn
 
-            # सभी Scenes जोड़ना
-
-            list_path = os
+    uvicorn.run(
+        app,
+        host="0.0.0.0",
+        port=int(os.getenv("PORT", 10000))
+    )
