@@ -6,45 +6,78 @@
 <title>AI Reels Maker</title>
 
 <style>
+*{
+    box-sizing:border-box;
+}
+
 body{
     background:#121225;
     color:white;
     font-family:Arial;
-    padding:20px;
+    padding:15px;
 }
-input,textarea,button{
+
+h1{
+    text-align:center;
+}
+
+input,textarea,button,select{
     width:100%;
     padding:12px;
     margin-top:10px;
     font-size:17px;
-    box-sizing:border-box;
     border-radius:8px;
 }
+
+textarea{
+    min-height:120px;
+}
+
 button{
     background:purple;
     color:white;
     border:none;
 }
-textarea{
-    height:300px;
+
+button:disabled{
+    opacity:0.6;
 }
+
 #status{
+    padding:12px;
     margin-top:15px;
+    background:#25253c;
     color:yellow;
+    border-radius:8px;
     white-space:pre-wrap;
 }
+
 .scene{
     background:#25253c;
     padding:15px;
     margin-top:15px;
     border-radius:10px;
 }
-.scene textarea{
-    height:120px;
-}
+
 .scene img{
     width:100%;
     margin-top:10px;
+    border-radius:8px;
+}
+
+audio,video{
+    width:100%;
+    margin-top:10px;
+}
+
+#download{
+    display:none;
+    background:green;
+    color:white;
+    text-align:center;
+    padding:15px;
+    margin-top:15px;
+    text-decoration:none;
     border-radius:8px;
 }
 </style>
@@ -52,7 +85,7 @@ textarea{
 
 <body>
 
-<h1>AI Reels Maker</h1>
+<h1>🎬 AI Reels Maker</h1>
 
 <input id="topic" placeholder="Topic लिखो">
 
@@ -60,67 +93,96 @@ textarea{
 Generate Script
 </button>
 
-<p id="status">Website Ready</p>
-
 <textarea id="script" placeholder="यहाँ Script आएगी"></textarea>
+
+<select id="language">
+    <option value="hi">Hindi Voice</option>
+    <option value="en">English Voice</option>
+</select>
+
+<select id="speed">
+    <option value="normal">Normal Speed</option>
+    <option value="slow">Slow Speed</option>
+</select>
 
 <button type="button" onclick="createScenes()">
 Create Scenes
 </button>
 
+<div id="status">Website Ready</div>
+
 <div id="scenes"></div>
 
+<button type="button" onclick="createReel()">
+Create Reel
+</button>
+
+<video id="video" controls playsinline style="display:none"></video>
+
+<a id="download" download="ai-reel.mp4">
+Download Reel
+</a>
+
 <script>
+
+var API="https://ai-reels-maker-fd2h.onrender.com";
+
+function showStatus(message){
+    document.getElementById("status").innerText=message;
+}
+
+async function sendRequest(path,body){
+
+    var response=await fetch(API+path,{
+        method:"POST",
+        headers:{
+            "Content-Type":"application/json"
+        },
+        body:JSON.stringify(body)
+    });
+
+    var data=await response.json();
+
+    if(!response.ok || data.status===false){
+        throw new Error(
+            data.message || data.detail || "Server Error"
+        );
+    }
+
+    return data;
+}
+
+/* SCRIPT GENERATE */
 
 async function generateScript(){
 
     var topic=document.getElementById("topic").value.trim();
-    var status=document.getElementById("status");
 
     if(topic===""){
-        status.innerText="पहले Topic लिखो";
+        showStatus("पहले Topic लिखो");
         return;
     }
 
-    status.innerText="Script बन रही है...";
+    showStatus("Script बन रही है...");
 
     try{
 
-        var response=await fetch(
-            "https://ai-reels-maker-fd2h.onrender.com/generate-script",
-            {
-                method:"POST",
-                headers:{
-                    "Content-Type":"application/json"
-                },
-                body:JSON.stringify({
-                    topic:topic
-                })
-            }
+        var data=await sendRequest(
+            "/generate-script",
+            {topic:topic}
         );
 
-        var data=await response.json();
-
-        if(!response.ok){
-            throw new Error(
-                data.detail || data.message || "Server Error"
-            );
-        }
-
-        if(!data.script){
-            throw new Error(
-                data.message || "स्क्रिप्ट नहीं मिली"
-            );
-        }
-
         document.getElementById("script").value=data.script;
-        status.innerText="Script तैयार हो गई";
+
+        showStatus("Script तैयार हो गई।");
 
     }catch(error){
 
-        status.innerText="Error: "+error.message;
+        showStatus("Script Error: "+error.message);
     }
 }
+
+/* CREATE SCENES */
 
 function createScenes(){
 
@@ -129,12 +191,13 @@ function createScenes(){
     var container=document.getElementById("scenes");
 
     if(text===""){
-        document.getElementById("status").innerText="पहले Script बनाओ";
+        showStatus("पहले Script बनाओ");
         return;
     }
 
     if(container.children.length>0){
-        if(!confirm("पुराने Scenes हटाकर नए बनाएं?")){
+
+        if(!confirm("पुराने Scenes और फोटो हटाकर नए बनाएं?")){
             return;
         }
     }
@@ -154,26 +217,28 @@ function createScenes(){
         count++;
 
         var card=document.createElement("div");
-
         card.className="scene";
 
         var title=document.createElement("h3");
-
         title.innerText="Scene "+count;
 
         var sceneText=document.createElement("textarea");
-
         sceneText.value=part;
 
         var photo=document.createElement("input");
-
         photo.type="file";
-
         photo.accept="image/*";
 
         var preview=document.createElement("img");
-
         preview.style.display="none";
+
+        var voiceBtn=document.createElement("button");
+        voiceBtn.type="button";
+        voiceBtn.innerText="▶ Voice Preview";
+
+        var audio=document.createElement("audio");
+        audio.controls=true;
+        audio.style.display="none";
 
         photo.onchange=function(){
 
@@ -188,26 +253,144 @@ function createScenes(){
                 card.dataset.image=reader.result;
 
                 preview.src=reader.result;
-
                 preview.style.display="block";
             };
 
             reader.readAsDataURL(file);
         };
 
+        voiceBtn.onclick=async function(){
+
+            var text=sceneText.value.trim();
+
+            if(!text){
+                showStatus("Scene की Script खाली है।");
+                return;
+            }
+
+            voiceBtn.disabled=true;
+            voiceBtn.innerText="आवाज बन रही है...";
+
+            showStatus(title.innerText+" की आवाज बन रही है...");
+
+            try{
+
+                var data=await sendRequest(
+                    "/preview-voice",
+                    {
+                        text:text,
+                        language:document.getElementById("language").value,
+                        speed:document.getElementById("speed").value
+                    }
+                );
+
+                audio.src=data.audio;
+                audio.style.display="block";
+
+                showStatus(title.innerText+" की आवाज तैयार है।");
+
+                try{
+                    await audio.play();
+                }catch(e){
+                    showStatus("आवाज तैयार है। Play दबाकर सुनो।");
+                }
+
+            }catch(error){
+
+                showStatus("Voice Error: "+error.message);
+
+            }finally{
+
+                voiceBtn.disabled=false;
+                voiceBtn.innerText="▶ Voice Preview";
+            }
+        };
+
         card.appendChild(title);
-
         card.appendChild(sceneText);
-
         card.appendChild(photo);
-
         card.appendChild(preview);
+        card.appendChild(voiceBtn);
+        card.appendChild(audio);
 
         container.appendChild(card);
     });
 
-    document.getElementById("status").innerText=
-        count+" Scenes तैयार हैं। अब हर Scene में फोटो लगाओ।";
+    showStatus(
+        count+" Scenes तैयार हैं। हर Scene में फोटो लगाओ।"
+    );
+}
+
+/* CREATE REEL */
+
+async function createReel(){
+
+    var cards=document.querySelectorAll(".scene");
+
+    var texts=[];
+    var images=[];
+
+    if(cards.length===0){
+        showStatus("पहले Scenes बनाओ।");
+        return;
+    }
+
+    for(var i=0;i<cards.length;i++){
+
+        var text=cards[i].querySelector("textarea").value.trim();
+
+        var image=cards[i].dataset.image;
+
+        if(!text){
+            showStatus("Scene "+(i+1)+" की Script खाली है।");
+            return;
+        }
+
+        if(!image){
+            showStatus("Scene "+(i+1)+" में फोटो लगाओ।");
+            return;
+        }
+
+        texts.push(text);
+        images.push(image);
+    }
+
+    if(images.length>20){
+        showStatus("अधिकतम 20 फोटो लगा सकते हो।");
+        return;
+    }
+
+    showStatus("Video बन रही है। 2–4 मिनट लग सकते हैं।");
+
+    try{
+
+        var data=await sendRequest(
+            "/create-reel",
+            {
+                script:texts.join(" "),
+                scenes:texts,
+                images:images,
+                language:document.getElementById("language").value,
+                speed:document.getElementById("speed").value
+            }
+        );
+
+        var video=document.getElementById("video");
+        var download=document.getElementById("download");
+
+        video.src=data.video;
+        video.style.display="block";
+        video.load();
+
+        download.href=data.video;
+        download.style.display="block";
+
+        showStatus("🎉 आपकी Reel तैयार है।");
+
+    }catch(error){
+
+        showStatus("Video Error: "+error.message);
+    }
 }
 
 </script>
