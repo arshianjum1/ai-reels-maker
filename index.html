@@ -1,395 +1,550 @@
 <!DOCTYPE html>
-<html>
+<html lang="hi">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
 <title>AI Reels Maker</title>
 
 <style>
-*{
-    box-sizing:border-box;
+
+* {
+    box-sizing: border-box;
 }
 
-body{
-    background:#121225;
-    color:white;
-    font-family:Arial;
-    padding:15px;
+body {
+    margin: 0;
+    padding: 15px;
+    background: #10131b;
+    color: white;
+    font-family: Arial, sans-serif;
 }
 
-h1{
-    text-align:center;
+.container {
+    max-width: 650px;
+    margin: auto;
 }
 
-input,textarea,button,select{
-    width:100%;
-    padding:12px;
-    margin-top:10px;
-    font-size:17px;
-    border-radius:8px;
+h1 {
+    text-align: center;
+    color: #70a5ff;
 }
 
-textarea{
-    min-height:120px;
+.box {
+    background: #1c2230;
+    padding: 15px;
+    border-radius: 15px;
+    margin-bottom: 15px;
 }
 
-button{
-    background:purple;
-    color:white;
-    border:none;
+input, textarea, select {
+    width: 100%;
+    background: #10131b;
+    color: white;
+    border: 1px solid #48536a;
+    border-radius: 8px;
+    padding: 12px;
+    margin-top: 8px;
+    font-size: 16px;
 }
 
-button:disabled{
-    opacity:0.6;
+textarea {
+    min-height: 100px;
+    resize: vertical;
 }
 
-#status{
-    padding:12px;
-    margin-top:15px;
-    background:#25253c;
-    color:yellow;
-    border-radius:8px;
-    white-space:pre-wrap;
+button, .download {
+    width: 100%;
+    padding: 14px;
+    border: none;
+    border-radius: 8px;
+    background: #4267ed;
+    color: white;
+    font-size: 16px;
+    font-weight: bold;
+    margin-top: 12px;
+    cursor: pointer;
 }
 
-.scene{
-    background:#25253c;
-    padding:15px;
-    margin-top:15px;
-    border-radius:10px;
+button:disabled {
+    opacity: 0.6;
 }
 
-.scene img{
-    width:100%;
-    margin-top:10px;
-    border-radius:8px;
+.scene {
+    background: #111722;
+    padding: 12px;
+    margin-top: 12px;
+    border-radius: 10px;
 }
 
-audio,video{
-    width:100%;
-    margin-top:10px;
+.scene img {
+    width: 100%;
+    max-height: 260px;
+    object-fit: contain;
+    background: black;
+    border-radius: 8px;
 }
 
-#download{
-    display:none;
-    background:green;
-    color:white;
-    text-align:center;
-    padding:15px;
-    margin-top:15px;
-    text-decoration:none;
-    border-radius:8px;
+.preview {
+    background: #087d65;
 }
+
+.download {
+    display: none;
+    text-align: center;
+    text-decoration: none;
+    background: #087d65;
+}
+
+audio, video {
+    width: 100%;
+    margin-top: 10px;
+}
+
+#status {
+    color: #ffd36b;
+    padding: 10px;
+    text-align: center;
+}
+
 </style>
 </head>
 
 <body>
 
+<div class="container">
+
 <h1>🎬 AI Reels Maker</h1>
 
-<input id="topic" placeholder="Topic लिखो">
+<div class="box">
 
-<button type="button" onclick="generateScript()">
-Generate Script
+<h2>Step 1: टॉपिक और स्क्रिप्ट</h2>
+
+<input id="topic" placeholder="अपना टॉपिक लिखें">
+
+<button id="scriptBtn" onclick="generateScript()">
+✍️ Generate Script
 </button>
 
-<textarea id="script" placeholder="यहाँ Script आएगी"></textarea>
+<textarea id="script"
+placeholder="यहाँ स्क्रिप्ट आएगी"></textarea>
 
-<select id="language">
-    <option value="hi">Hindi Voice</option>
-    <option value="en">English Voice</option>
-</select>
+</div>
 
-<select id="speed">
-    <option value="normal">Normal Speed</option>
-    <option value="slow">Slow Speed</option>
-</select>
+<div class="box">
 
-<button type="button" onclick="createScenes()">
-Create Scenes
+<h2>Step 2: फोटो और Scene Setup</h2>
+
+<input type="file"
+id="photos"
+accept="image/*"
+multiple>
+
+<button onclick="setupScenes()">
+स्क्रिप्ट को फोटो के हिसाब से बाँटें
 </button>
-
-<div id="status">Website Ready</div>
 
 <div id="scenes"></div>
 
-<button type="button" onclick="createReel()">
-Create Reel
+</div>
+
+<div class="box">
+
+<h2>Step 3: Male Voice Setup</h2>
+
+<label>आवाज़ की भाषा</label>
+
+<select id="lang">
+    <option value="hi">हिंदी</option>
+    <option value="en">English</option>
+</select>
+
+<label>आवाज़ का प्रकार</label>
+
+<select id="voice">
+    <option value="heavy">
+        Heavy Male — मोटी आवाज
+    </option>
+
+    <option value="deep">
+        Extra Deep Male — बहुत मोटी आवाज
+    </option>
+
+    <option value="normal">
+        Normal Male — सामान्य आवाज
+    </option>
+
+    <option value="thin">
+        Thin Male — पतली पुरुष आवाज
+    </option>
+</select>
+
+<label>आवाज़ की स्पीड</label>
+
+<select id="speed">
+    <option value="normal">Normal</option>
+    <option value="slow">Slow</option>
+</select>
+
+</div>
+
+<button id="reelBtn" onclick="createReel()">
+🎥 Generate Reel
 </button>
 
-<video id="video" controls playsinline style="display:none"></video>
+<div id="status"></div>
 
-<a id="download" download="ai-reel.mp4">
-Download Reel
+<video id="video" controls style="display:none"></video>
+
+<a id="download"
+class="download"
+download="reel.mp4">
+⬇️ Download Video
 </a>
+
+</div>
 
 <script>
 
-var API="https://ai-reels-maker-fd2h.onrender.com";
+const API = "https://ai-reels-maker-fd2h.onrender.com";
 
-function showStatus(message){
-    document.getElementById("status").innerText=message;
+let images = [];
+
+function status(message) {
+    document.getElementById("status").innerText = message;
 }
 
-async function sendRequest(path,body){
+async function post(endpoint, data) {
 
-    var response=await fetch(API+path,{
-        method:"POST",
-        headers:{
-            "Content-Type":"application/json"
+    let response = await fetch(API + endpoint, {
+        method: "POST",
+
+        headers: {
+            "Content-Type": "application/json"
         },
-        body:JSON.stringify(body)
+
+        body: JSON.stringify(data)
     });
 
-    var data=await response.json();
-
-    if(!response.ok || data.status===false){
-        throw new Error(
-            data.message || data.detail || "Server Error"
-        );
-    }
-
-    return data;
+    return await response.json();
 }
 
-/* SCRIPT GENERATE */
+async function generateScript() {
 
-async function generateScript(){
+    let btn = document.getElementById("scriptBtn");
 
-    var topic=document.getElementById("topic").value.trim();
+    let topic = document
+        .getElementById("topic")
+        .value.trim();
 
-    if(topic===""){
-        showStatus("पहले Topic लिखो");
+    if (!topic) {
+        alert("पहले टॉपिक लिखें");
         return;
     }
 
-    showStatus("Script बन रही है...");
+    try {
 
-    try{
+        btn.disabled = true;
 
-        var data=await sendRequest(
+        status("स्क्रिप्ट बन रही है...");
+
+        let result = await post(
             "/generate-script",
-            {topic:topic}
+            {
+                topic: topic
+            }
         );
 
-        document.getElementById("script").value=data.script;
+        if (!result.status) {
+            throw new Error(result.message);
+        }
 
-        showStatus("Script तैयार हो गई।");
+        document.getElementById("script").value =
+            result.script;
 
-    }catch(error){
+        status("स्क्रिप्ट तैयार है!");
 
-        showStatus("Script Error: "+error.message);
+    } catch (e) {
+
+        status("Error: " + e.message);
+
+    } finally {
+
+        btn.disabled = false;
     }
 }
 
-/* CREATE SCENES */
+function readFile(file) {
 
-function createScenes(){
+    return new Promise((resolve, reject) => {
 
-    var text=document.getElementById("script").value.trim();
+        let reader = new FileReader();
 
-    var container=document.getElementById("scenes");
+        reader.onload = () => resolve(reader.result);
 
-    if(text===""){
-        showStatus("पहले Script बनाओ");
-        return;
-    }
+        reader.onerror = reject;
 
-    if(container.children.length>0){
-
-        if(!confirm("पुराने Scenes और फोटो हटाकर नए बनाएं?")){
-            return;
-        }
-    }
-
-    var parts=text.match(/[^।.!?\n]+[।.!?]?/g) || [text];
-
-    container.innerHTML="";
-
-    var count=0;
-
-    parts.forEach(function(part){
-
-        part=part.trim();
-
-        if(!part)return;
-
-        count++;
-
-        var card=document.createElement("div");
-        card.className="scene";
-
-        var title=document.createElement("h3");
-        title.innerText="Scene "+count;
-
-        var sceneText=document.createElement("textarea");
-        sceneText.value=part;
-
-        var photo=document.createElement("input");
-        photo.type="file";
-        photo.accept="image/*";
-
-        var preview=document.createElement("img");
-        preview.style.display="none";
-
-        var voiceBtn=document.createElement("button");
-        voiceBtn.type="button";
-        voiceBtn.innerText="▶ Voice Preview";
-
-        var audio=document.createElement("audio");
-        audio.controls=true;
-        audio.style.display="none";
-
-        photo.onchange=function(){
-
-            var file=photo.files[0];
-
-            if(!file)return;
-
-            var reader=new FileReader();
-
-            reader.onload=function(){
-
-                card.dataset.image=reader.result;
-
-                preview.src=reader.result;
-                preview.style.display="block";
-            };
-
-            reader.readAsDataURL(file);
-        };
-
-        voiceBtn.onclick=async function(){
-
-            var text=sceneText.value.trim();
-
-            if(!text){
-                showStatus("Scene की Script खाली है।");
-                return;
-            }
-
-            voiceBtn.disabled=true;
-            voiceBtn.innerText="आवाज बन रही है...";
-
-            showStatus(title.innerText+" की आवाज बन रही है...");
-
-            try{
-
-                var data=await sendRequest(
-                    "/preview-voice",
-                    {
-                        text:text,
-                        language:document.getElementById("language").value,
-                        speed:document.getElementById("speed").value
-                    }
-                );
-
-                audio.src=data.audio;
-                audio.style.display="block";
-
-                showStatus(title.innerText+" की आवाज तैयार है।");
-
-                try{
-                    await audio.play();
-                }catch(e){
-                    showStatus("आवाज तैयार है। Play दबाकर सुनो।");
-                }
-
-            }catch(error){
-
-                showStatus("Voice Error: "+error.message);
-
-            }finally{
-
-                voiceBtn.disabled=false;
-                voiceBtn.innerText="▶ Voice Preview";
-            }
-        };
-
-        card.appendChild(title);
-        card.appendChild(sceneText);
-        card.appendChild(photo);
-        card.appendChild(preview);
-        card.appendChild(voiceBtn);
-        card.appendChild(audio);
-
-        container.appendChild(card);
+        reader.readAsDataURL(file);
     });
-
-    showStatus(
-        count+" Scenes तैयार हैं। हर Scene में फोटो लगाओ।"
-    );
 }
 
-/* CREATE REEL */
+async function setupScenes() {
 
-async function createReel(){
+    let files = document.getElementById("photos").files;
 
-    var cards=document.querySelectorAll(".scene");
+    let script = document
+        .getElementById("script")
+        .value.trim();
 
-    var texts=[];
-    var images=[];
-
-    if(cards.length===0){
-        showStatus("पहले Scenes बनाओ।");
+    if (!script) {
+        alert("पहले स्क्रिप्ट लिखें");
         return;
     }
 
-    for(var i=0;i<cards.length;i++){
-
-        var text=cards[i].querySelector("textarea").value.trim();
-
-        var image=cards[i].dataset.image;
-
-        if(!text){
-            showStatus("Scene "+(i+1)+" की Script खाली है।");
-            return;
-        }
-
-        if(!image){
-            showStatus("Scene "+(i+1)+" में फोटो लगाओ।");
-            return;
-        }
-
-        texts.push(text);
-        images.push(image);
-    }
-
-    if(images.length>20){
-        showStatus("अधिकतम 20 फोटो लगा सकते हो।");
+    if (!files.length) {
+        alert("पहले फोटो चुनें");
         return;
     }
 
-    showStatus("Video बन रही है। 2–4 मिनट लग सकते हैं।");
+    if (files.length > 20) {
+        alert("अधिकतम 20 फोटो चुनें");
+        return;
+    }
 
-    try{
+    let words = script.split(/\s+/);
 
-        var data=await sendRequest(
+    if (words.length < files.length) {
+        alert("स्क्रिप्ट बहुत छोटी है");
+        return;
+    }
+
+    try {
+
+        status("फोटो तैयार हो रही हैं...");
+
+        images = await Promise.all(
+            Array.from(files).map(readFile)
+        );
+
+        let container = document.getElementById("scenes");
+
+        container.innerHTML = "";
+
+        images.forEach((img, i) => {
+
+            let text = words.slice(
+                Math.floor(i * words.length / images.length),
+                Math.floor((i + 1) * words.length / images.length)
+            ).join(" ");
+
+            let div = document.createElement("div");
+
+            div.className = "scene";
+
+            div.innerHTML = `
+                <h3>Scene ${i + 1}</h3>
+
+                <img src="${img}">
+
+                <label>Scene Script</label>
+
+                <textarea id="sceneText${i}"></textarea>
+
+                <label>Photo Animation</label>
+
+                <select id="effect${i}">
+                    <option value="none">
+                        Normal Photo
+                    </option>
+
+                    <option value="zoom">
+                        Zoom In
+                    </option>
+
+                    <option value="zoomout">
+                        Zoom Out
+                    </option>
+
+                    <option value="fade">
+                        Fade In
+                    </option>
+                </select>
+
+                <button class="preview"
+                id="preview${i}">
+                    ▶ Voice Preview
+                </button>
+
+                <audio id="audio${i}"
+                controls
+                style="display:none">
+                </audio>
+            `;
+
+            container.appendChild(div);
+
+            document.getElementById(
+                "sceneText" + i
+            ).value = text;
+
+            document.getElementById(
+                "preview" + i
+            ).onclick = () => previewVoice(i);
+        });
+
+        status("Scenes तैयार हैं!");
+
+    } catch (e) {
+
+        status("Error: " + e.message);
+    }
+}
+
+function voiceSettings() {
+
+    return {
+
+        lang: document.getElementById("lang").value,
+
+        voice: document.getElementById("voice").value,
+
+        slow: document.getElementById("speed").value === "slow"
+    };
+}
+
+async function previewVoice(i) {
+
+    let btn = document.getElementById("preview" + i);
+
+    let text = document
+        .getElementById("sceneText" + i)
+        .value.trim();
+
+    if (!text) {
+        alert("Scene की स्क्रिप्ट लिखें");
+        return;
+    }
+
+    try {
+
+        btn.disabled = true;
+
+        btn.innerText = "आवाज़ बन रही है...";
+
+        let result = await post(
+            "/preview-voice",
+            {
+                text: text,
+                ...voiceSettings()
+            }
+        );
+
+        if (!result.status) {
+            throw new Error(result.message);
+        }
+
+        let audio = document.getElementById("audio" + i);
+
+        audio.src = result.audio;
+
+        audio.style.display = "block";
+
+        await audio.play();
+
+    } catch (e) {
+
+        alert("Error: " + e.message);
+
+    } finally {
+
+        btn.disabled = false;
+
+        btn.innerText = "▶ Voice Preview";
+    }
+}
+
+async function createReel() {
+
+    if (!images.length) {
+        alert("पहले Scene Setup करें");
+        return;
+    }
+
+    let btn = document.getElementById("reelBtn");
+
+    let texts = images.map((_, i) =>
+
+        document.getElementById(
+            "sceneText" + i
+        ).value.trim()
+    );
+
+    let effects = images.map((_, i) =>
+
+        document.getElementById(
+            "effect" + i
+        ).value
+    );
+
+    if (texts.some(t => !t)) {
+        alert("हर Scene की स्क्रिप्ट लिखें");
+        return;
+    }
+
+    try {
+
+        btn.disabled = true;
+
+        status("रील बन रही है... थोड़ा इंतजार करें।");
+
+        document.getElementById(
+            "video"
+        ).style.display = "none";
+
+        document.getElementById(
+            "download"
+        ).style.display = "none";
+
+        let result = await post(
             "/create-reel",
             {
-                script:texts.join(" "),
-                scenes:texts,
-                images:images,
-                language:document.getElementById("language").value,
-                speed:document.getElementById("speed").value
+                script: document.getElementById("script").value,
+
+                images: images,
+
+                scene_texts: texts,
+
+                effects: effects,
+
+                ...voiceSettings()
             }
         );
 
-        var video=document.getElementById("video");
-        var download=document.getElementById("download");
+        if (!result.status) {
+            throw new Error(result.message);
+        }
 
-        video.src=data.video;
-        video.style.display="block";
-        video.load();
+        let video = document.getElementById("video");
 
-        download.href=data.video;
-        download.style.display="block";
+        let download = document.getElementById("download");
 
-        showStatus("🎉 आपकी Reel तैयार है।");
+        video.src = result.video;
 
-    }catch(error){
+        video.style.display = "block";
 
-        showStatus("Video Error: "+error.message);
+        download.href = result.video;
+
+        download.style.display = "block";
+
+        status("आपकी रील तैयार है!");
+
+    } catch (e) {
+
+        status("Error: " + e.message);
+
+    } finally {
+
+        btn.disabled = false;
     }
 }
 
